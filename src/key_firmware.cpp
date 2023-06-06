@@ -1,0 +1,917 @@
+#include <Arduino.h>
+#include <EEPROM.h>
+#include <ESP8266WiFi.h>
+#include <ESPAsyncWebServer.h>
+#include <Arduino_JSON.h>
+#include <ESP8266HTTPClient.h>
+#include <ESP8266httpUpdate.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <Adafruit_NeoPixel.h>
+#include <WebSocketsClient.h>
+#include <MQTTPubSubClient.h>
+#define LED_COUNT 3
+unsigned long lastTime = 0;
+unsigned long lastTimePost = 0;
+unsigned long timerDelaypost = 5000;
+unsigned long reset_pressedTime = 0;
+unsigned long reset_releasedTime = 0;
+unsigned long reset_last_time = 0;
+const char *PARAM_MESSAGE = "message";
+const int BUTTON_PIN = 7;
+const int LONG_PRESS_TIME = 10000;
+const int reset_time = 30000;
+bool save_reset = false;
+bool run_mqtt_connection = false;
+bool connecting = false;
+bool MQTT_Connected = false;
+bool subscribed = false;
+bool ConnectToWifi = false;
+bool update_os = false;
+bool send_ver = false;
+int reset_lastState = LOW;
+int reset_currentState;
+int signup_status = -1;
+int eepromOffset = 0;
+int addr = 0;
+int SENSOR_PIN1 = 12;
+int SENSOR_PIN2 = 5;
+int SENSOR_PIN3 = 4;
+int led1 = 16;
+int led2 = 14;
+int led3 = 13;
+int CurrentRGB = 0;
+int reset_led = 14;
+int lastState1 = HIGH;
+int currentState1;
+int lastState2 = HIGH;
+int currentState2;
+int lastState3 = HIGH;
+int currentState3;
+int ledstate1 = LOW;
+int ledstate2 = LOW;
+int ledstate3 = LOW;
+int post = LOW;
+int post1 = LOW;
+int post2 = LOW;
+int post3 = LOW;
+String firmware = "1.0.0";
+String k_type = "s3";
+String snumber = WiFi.macAddress() + ESP.getChipId() + ESP.getFlashChipId();
+String user = WiFi.macAddress().substring(0, 5) + ESP.getFlashChipId();
+String client_id = String(ESP.getChipId());
+String topic = "";
+String pass = "";
+String serverName = "https://api.oxxa.ir/devapi/";
+String color1 = "153,255,255,255,153,255";
+String color2 = "153,255,255,255,153,255";
+String color3 = "153,255,255,255,153,255";
+String lock = "0";
+String mqtt_request = "";
+String brightness = "50";
+String brightness_level = "50";
+String wifilist = "";
+String condition;
+String winame;
+String wipass;
+String ap_ssid = "OxxaProduct";
+String ap_password = "123456789";
+String update_url = "";
+
+IPAddress local_IP(192, 168, 4, 22);
+IPAddress gateway(192, 168, 4, 22);
+IPAddress subnet(255, 255, 255, 0);
+AsyncWebServer server(3000);
+HTTPClient https;
+WebSocketsClient websocketclient;
+MQTTPubSubClient mqtt;
+
+std::unique_ptr<BearSSL::WiFiClientSecure> client(new BearSSL::WiFiClientSecure);
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(LED_COUNT, D8, NEO_GRB + NEO_KHZ800);
+int readStringFromEEPROM(int addrOffset, String *strToRead)
+{
+    int newStrLen = EEPROM.read(addrOffset);
+    char data[newStrLen + 1];
+    for (int i = 0; i < newStrLen; i++)
+    {
+        data[i] = EEPROM.read(addrOffset + 1 + i);
+    }
+    data[newStrLen] = '\0'; //
+    *strToRead = String(data);
+    return addrOffset + 1 + newStrLen;
+}
+
+int writeStringToEEPROM(int addrOffset, const String &strToWrite)
+{
+    byte len = strToWrite.length();
+    EEPROM.write(addrOffset, len);
+    for (int i = 0; i < len; i++)
+    {
+        EEPROM.write(addrOffset + 1 + i, strToWrite[i]);
+    }
+    EEPROM.commit();
+    return addrOffset + 1 + len;
+}
+void colorWipe(String color, String led_num, String k)
+{
+    String R = "";
+    String G = "";
+    String B = "";
+    String R_off = "";
+    String G_off = "";
+    String B_off = "";
+    String Turn = "R";
+    for (int i = 0; i<color.length(); i++)
+    {
+        if (color[i] != ',')
+        {
+            if (Turn == "R")
+            {
+                R += color[i];
+            }
+            else if (Turn == "G")
+            {
+                G += color[i];
+            }
+            else if (Turn == "B")
+            {
+                B += color[i];
+            }
+            else if (Turn == "R_off")
+            {
+                R_off += color[i];
+            }
+            else if (Turn == "G_off")
+            {
+                G_off += color[i];
+            }
+            else
+            {
+                B_off += color[i];
+            }
+        }
+        else
+        {
+            if (Turn == "R")
+            {
+                Turn = "G";
+            }
+            else if (Turn == "G")
+            {
+                Turn = "B";
+            }
+            else if (Turn == "B")
+            {
+                Turn = "R_off";
+            }
+            else if (Turn == "R_off")
+            {
+                Turn = "G_off";
+            }
+            else
+            {
+                Turn = "B_off";
+            }
+        }
+    }
+
+    if (R != "" && G != "" && B != "" && R_off != "" && G_off != "" && B_off != "")
+    {
+        if (k == "1")
+        {
+            strip.setPixelColor(led_num.toInt(), strip.Color(R.toInt(), G.toInt(), B.toInt()));
+        }
+        else
+        {
+            strip.setPixelColor(led_num.toInt(), strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
+        }
+        strip.show();
+    }
+}
+
+String WifiScan()
+{
+    String ssid;
+    int32_t rssi;
+    uint8_t encryptionType;
+    String bssid;
+    int32_t w_channel;
+    bool hidden;
+    int scanResult;
+    String list = "";
+    scanResult = WiFi.scanNetworks(/*async=*/false, /*hidden=*/true);
+    if (scanResult == 0)
+    {
+        return "0";
+    }
+    else if (scanResult > 0)
+    {
+
+        for (int8_t i = 0; i < scanResult; i++)
+        {
+            ssid = WiFi.SSID(i);
+            encryptionType = WiFi.encryptionType(i);
+            rssi = WiFi.RSSI(i);
+            hidden = WiFi.isHidden(i);
+            w_channel = WiFi.channel(i);
+            bssid = WiFi.BSSIDstr(i);
+            if (i != 0)
+            {
+                list += ",";
+            }
+
+            list += "{\"ssid\":\"" + ssid + "\",\"encryptionType\":\"" + encryptionType + "\",\"rssi\":\"" + rssi + "\",\"hidden\":\"" + hidden + "\",\"w_channel\":\"" + w_channel + "\",\"bssid\":\"" + bssid + "\"}";
+            delay(0);
+        }
+        list = "[" + list + "]";
+        return list;
+    }
+    else
+    {
+        return "-1";
+    }
+
+    delay(5000);
+}
+
+void stript_brightness(String num)
+{
+    for (int i = 0; i < 512; i++)
+    {
+        EEPROM.write(i, 0);
+    }
+    EEPROM.commit();
+    brightness = num;
+    int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
+    int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
+    int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
+    int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
+    int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
+    writeStringToEEPROM(str5AddrOffset, wipass);
+    strip.clear();
+    strip.show();
+    delay(500);
+    ESP.reset();
+}
+void updating_firmware_led(String state)
+{
+    //    strip.clear();
+    if (state == "update")
+    {
+        for (int i = 0; i <= LED_COUNT; i++)
+        {
+            if (i == CurrentRGB)
+                strip.setPixelColor(i, strip.Color(66, 255, 160));
+            else
+                strip.setPixelColor(i, strip.Color(0, 0, 0));
+        }
+        if (CurrentRGB == LED_COUNT)
+            CurrentRGB = 0;
+        else
+            CurrentRGB++;
+        strip.show();
+    }
+    else if (state == "error")
+    {
+
+        CurrentRGB = 0;
+
+        for (int i = 0; i <= LED_COUNT; i++)
+            strip.setPixelColor(i, strip.Color(255, 255, 0));
+        strip.show();
+        delay(2000);
+    }
+
+    else if (state == "done")
+    {
+        CurrentRGB = 0;
+
+        for (int i = 0; i <= LED_COUNT; i++)
+            strip.setPixelColor(i, strip.Color(204, 0, 204));
+        strip.show();
+        delay(2000);
+
+        //    exit
+    }
+}
+
+
+
+void ap_mode_data_reciver(bool resetwifi)
+{
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAP(ap_ssid, ap_password, 1);
+    if (resetwifi == false)
+    {
+        server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message, size_t len, size_t index, size_t total)
+                             {
+      if (request->url() == "/getwifiscan/")
+      {
+        if (wifilist == "-1")
+          request->send(503, "application/json", "{\"data\":\"error happened while searching wifi\"}");
+
+        else if (wifilist == "0")
+          request->send(404, "application/json", "{\"data\":\"can not connect to wifi\"}");
+
+        else
+        {
+
+          request->send(200, "application/json", wifilist);
+        }
+      }
+      if (request->url() == "/wificonnection/")
+      {
+        if (WiFi.status() != WL_CONNECTED)
+        {
+          request->send(400, "application/json", "{\"data\":\"can not connect to wifi\"}");
+        }
+        else
+        {
+          request->send(200, "application/json", "{\"data\":\"ok\"}");
+          //          run_signup = true;
+        }
+      }
+      // if (request->url() == "/signupstatus/") {
+      //    if (mqtt.isConnected())
+      //      request->send(200, "application/json", "{\"data\":\"ok\"}");
+      //    else
+      //      request->send(400, "application/json", "{\"data\":\"can not connect to mqtt broker\"}");
+      //  }
+      if (request->url() == "/getdata/")
+      {
+        if (!index)
+        {
+          String data;
+          for (size_t i = 0; i < len; i++)
+          {
+            data += (char)message[i];
+          }
+          JSONVar myObject = JSON.parse(data);
+          winame = JSON.stringify(myObject["a"]);
+          winame.replace("\"", "");
+          wipass = JSON.stringify(myObject["b"]);
+          wipass.replace("\"", "");
+
+          if (winame != "null" && wipass != "null")
+          {
+            //            run_signup = false;
+
+            ConnectToWifi = true;
+            String mac = WiFi.macAddress();
+            mac.replace(":", "");
+
+            request->send(200, "application/json", "{\"c\":\"" + String(ESP.getChipId()) + "\",\"d\":\"" + String(ESP.getFlashChipId()) + "\",\"e\":\"" + mac + "\",\"f\":\"" + k_type + "\"}");
+          }
+
+          else
+          {
+            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
+          }
+        }
+      }
+      if (request->url() == "/getmqtt/")
+      {
+        if (!index)
+        {
+          String data;
+          for (size_t i = 0; i < len; i++)
+          {
+            data += (char)message[i];
+          }
+          JSONVar myObject = JSON.parse(data);
+          topic = JSON.stringify(myObject["p"]);
+          topic.replace("\"", "");
+          pass = JSON.stringify(myObject["t"]);
+          pass.replace("\"", "");
+
+          if (topic != "null" && pass != "null")
+          {
+            //            run_signup = false;
+            // MQTT_Initialize();
+            save_reset = true;
+
+            request->send(200, "application/json", "{\"data\":\"ok\"}");
+          }
+
+          else
+            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
+        }
+      } });
+    }
+    else
+    {
+        server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message, size_t len, size_t index, size_t total)
+                             {
+
+      if (request->url() == "/getwifiscan/") {
+        if (wifilist == "-1")
+          request->send(503, "application/json", "{\"data\":\"error happened while searching wifi\"}");
+
+        else if (wifilist == "0")
+          request->send(404, "application/json", "{\"data\":\"can not connect to wifi\"}");
+
+        else
+          request->send(200, "application/json", wifilist);
+      }
+      if (request->url() == "/getdata/") {
+
+        if (!index) {
+
+          String data;
+          for (size_t i = 0; i < len; i++) {
+            data += (char)message[i];
+          }
+
+          JSONVar myObject = JSON.parse(data);
+          winame = JSON.stringify(myObject["a"]);
+          winame.replace("\"", "");
+          wipass = JSON.stringify(myObject["b"]);
+          wipass.replace("\"", "");
+
+
+          if (winame != "null" && wipass != "null") {
+            //            run_signup = false;
+
+            ConnectToWifi = true;
+            request->send(200, "application/json", "{\"data\":\"" + k_type + "\"}");
+
+          }
+          else {
+
+            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
+
+          }
+
+        }
+      }
+
+      if (request->url() == "/wificonnection/") {
+        if (WiFi.status() != WL_CONNECTED) {
+          request->send(400, "application/json",  "{\"data\":\"can not connect to wifi\"}");
+
+        }
+        else {
+          request->send(200, "application/json",  "{\"data\":\"ok\"}");
+          save_reset = true;
+        }
+      } });
+    }
+    server.begin();
+}
+void reset_data()
+{
+
+    reset_currentState = digitalRead(SENSOR_PIN2);
+    if ((millis() + reset_last_time) / 2 < reset_time)
+    {
+
+        if (reset_lastState == HIGH && reset_currentState == LOW)
+        {
+            reset_pressedTime = millis();
+        }
+        else if (reset_lastState == LOW && reset_currentState == HIGH)
+        {
+            reset_releasedTime = millis();
+
+            long pressDuration = reset_releasedTime - reset_pressedTime;
+
+            if (pressDuration > LONG_PRESS_TIME)
+            {
+                for (int i = 0; i < 512; i++)
+                {
+                    EEPROM.write(i, 0);
+                }
+                EEPROM.commit();
+                brightness = brightness_level;
+                int str1AddrOffset = writeStringToEEPROM(eepromOffset, "reset");
+                int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
+                int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
+                int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
+                int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
+                writeStringToEEPROM(str5AddrOffset, wipass);
+                strip.clear();
+                strip.show();
+                delay(500);
+                ESP.reset();
+            }
+        }
+
+        reset_last_time = millis();
+        reset_lastState = reset_currentState;
+    }
+}
+
+void MQTT_Message_Handler(String payload)
+{
+    Serial.println(payload);
+    JSONVar myObject = JSON.parse(payload);
+    String req = JSON.stringify(myObject["req"]);
+    String updatefirmware = JSON.stringify(myObject[snumber.substring(0, 5)]);
+    String k1 = JSON.stringify(myObject["k1"]);
+    String k2 = JSON.stringify(myObject["k2"]);
+    String k3 = JSON.stringify(myObject["k3"]);
+    String k1_color = JSON.stringify(myObject["k1_color"]);
+    String k2_color = JSON.stringify(myObject["k2_color"]);
+    String k3_color = JSON.stringify(myObject["k3_color"]);
+    String brightness1 = JSON.stringify(myObject["brightness"]);
+    String child_lock = JSON.stringify(myObject["child_lock"]);
+    Serial.println(k1);
+    Serial.println(k1_color);
+    Serial.println(String(ledstate1));
+
+    req.replace("\"", "");
+    k1.replace("\"", "");
+    k2.replace("\"", "");
+    k3.replace("\"", "");
+    k1_color.replace("\"", "");
+    k2_color.replace("\"", "");
+    k3_color.replace("\"", "");
+    brightness1.replace("\"", "");
+    child_lock.replace("\"", "");
+    if (updatefirmware != "null")
+    {
+
+        update_url = updatefirmware;
+        update_os = true;
+    }
+    if (req != "null")
+        if (req == "ver")
+            send_ver = true;
+
+    if (child_lock != "null")
+        lock = child_lock;
+
+    //    strip.clear();
+    //    colorWipe(k1_color, "1" , k1);
+    //    colorWipe(k2_color, "2" , k2);
+    //    colorWipe(k3_color, "3" , k3);
+
+    if (k1_color != "null" && color1 != k1_color)
+    {
+        color1 = k1_color;
+        colorWipe(color1, "0", String(int(ledstate1)));
+    }
+    if (k2_color != "null" && color2 != k2_color)
+    {
+        color2 = k2_color;
+        colorWipe(color2, "1", String(int(ledstate2)));
+    }
+    if (k3_color != "null" && color3 != k3_color)
+    {
+        color3 = k3_color;
+        colorWipe(color3, "2", String(int(ledstate3)));
+    }
+
+    if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW))
+    {
+        digitalWrite(led1, k1.toInt());
+        ledstate1 = k1.toInt();
+        colorWipe(color1, "0", k1);
+    }
+    if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW))
+    {
+        digitalWrite(led2, k2.toInt());
+        ledstate2 = k2.toInt();
+        colorWipe(color2, "1", k2);
+    }
+    if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW))
+    {
+        digitalWrite(led3, k3.toInt());
+        ledstate3 = k3.toInt();
+        colorWipe(color3, "2", k3);
+    }
+    if (brightness1 != "null" && brightness != brightness1)
+    {
+        brightness = brightness1;
+        stript_brightness(brightness);
+    }
+}
+void MQTT_Message_Publisher(String k1, String k2, String k3)
+{
+    //  if (post == HIGH && (millis() - lastTimePost) > timerDelaypost && mqtt.isConnected())
+
+    if (post == HIGH && mqtt.isConnected())
+    {
+        //  bool publish(const String& topic, const String& payload, const bool retained = false, int qos = 0)
+        mqtt.publish(topic, "{\"k1\":\"" + k1 + "\",\"k2\":\"" + k2 + "\",\"k3\":\"" + k3 + "\"}");
+        post = LOW;
+    }
+    else
+    {
+        lastTimePost = millis();
+    }
+}
+void MQTT_Subscriber()
+{
+    // bool subscribe(const String& topic, const uint8_t qos, const topic_callback_t& cb) {
+
+    mqtt.subscribe(topic, [](const String &payload, const size_t size)
+                   { MQTT_Message_Handler(payload); });
+    subscribed = true;
+}
+void MQTT_Initialize()
+{
+
+    websocketclient.setReconnectInterval(2000);
+
+    websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
+    //  websocketclient.enableHeartbeat(10000, 3000, 10);
+
+    // mqtt.setOptions(keep_alive_sec, clean_season, time_out_mili_sec);
+    mqtt.setOptions(10, true, 30000);
+
+    // initialize mqtt websocketclient
+    mqtt.begin(websocketclient);
+
+    Serial.print("connecting to mqtt broker...");
+    //  mqtt.connect("client_id", "username", "password")
+
+    mqtt.connect(client_id, user, pass);
+    // while (!mqtt.connect(client_id, user, pass))
+    // {
+    //   Serial.print(".");
+    //   delay(1000);
+    // }
+    Serial.println(" connected!");
+    subscribed = false;
+
+    // MQTT_Subscriber();
+}
+void MQTT_LOOP()
+{
+    mqtt.update(); // should be called
+
+    // client.loop();
+    // if (!websocketclient.isConnected())
+    // {
+    //   Serial.println("reconnecting...");
+    //   websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
+    //   //  websocketclient.enableHeartbeat(10000, 3000, 10);
+
+    //   // mqtt.setOptions(keep_alive_sec, clean_season, time_out_mili_sec);
+    //   mqtt.setOptions(10, true, 30000);
+
+    //   // initialize mqtt websocketclient
+    //   mqtt.begin(websocketclient);
+    //   mqtt.connect(client_id, user, pass);
+    // }
+    if (!mqtt.isConnected())
+    {
+        MQTT_Connected = false;
+        if (!connecting)
+        {
+            Serial.println("reconnecting...");
+            mqtt.connect(client_id, user, pass);
+            connecting = true;
+            subscribed = false;
+        }
+    }
+    else
+    {
+        MQTT_Connected = true;
+        if (send_ver)
+        {
+            mqtt.publish("version", firmware);
+            send_ver = false;
+        }
+        //    // sub agin
+        //    connecting = false;
+        if (!subscribed)
+            MQTT_Subscriber();
+        //    // publish message
+        //    // static uint32_t prev_ms = millis();
+        //    // if (millis() > prev_ms + 1000)
+        //    // {
+        //    //   prev_ms = millis();
+        //    //   //        mqtt.publish("/hello", "world");
+        //    //   Serial.println(client.isConnected());
+        //    // }
+        //
+    }
+}
+void update_started()
+{
+    CurrentRGB = 0;
+    Serial.println("CALLBACK:  HTTP update process started");
+}
+void update_finished()
+{
+    Serial.println("CALLBACK:  HTTP update process finished");
+    update_os = false;
+    updating_firmware_led("done");
+}
+void update_progress(int cur, int total)
+{
+    int precent = int((cur * 100) / total);
+    Serial.printf("CALLBACK:  HTTP update process at %d \n", precent);
+    updating_firmware_led("update");
+}
+void update_error(int err)
+{
+    ESPhttpUpdate.getLastErrorString().c_str();
+    Serial.printf("CALLBACK:  HTTP update fatal error code %d\n", err);
+    updating_firmware_led("error");
+    update_os = false;
+}
+void update_firmware()
+{
+    if (update_os)
+    {
+        WiFiClientSecure update_client;
+        update_client.setInsecure();
+        ESPhttpUpdate.onStart(update_started);
+        ESPhttpUpdate.onEnd(update_finished);
+        ESPhttpUpdate.onProgress(update_progress);
+        ESPhttpUpdate.onError(update_error);
+        ESPhttpUpdate.rebootOnUpdate(true);
+
+        t_httpUpdate_return ret = ESPhttpUpdate.update(update_client, serverName + "/" + update_url + "/");
+    }
+}
+
+void save_reset_EEROM()
+{
+
+    for (int i = 0; i < 512; i++)
+    {
+        EEPROM.write(i, 0);
+    }
+    EEPROM.commit();
+    brightness = brightness_level;
+    int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
+    int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
+    int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
+    int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
+    int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
+    writeStringToEEPROM(str5AddrOffset, wipass);
+    ESP.restart();
+}
+void getter()
+{
+
+    int newStr1AddrOffset = readStringFromEEPROM(eepromOffset, &condition);
+    int newStr2AddrOffset = readStringFromEEPROM(newStr1AddrOffset, &pass);
+    int newStr3AddrOffset = readStringFromEEPROM(newStr2AddrOffset, &topic);
+    int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &brightness);
+    int newStr5AddrOffset = readStringFromEEPROM(newStr4AddrOffset, &winame);
+    readStringFromEEPROM(newStr5AddrOffset, &wipass);
+    Serial.println(condition);
+    Serial.println(pass);
+    Serial.println(topic);
+    Serial.println(brightness);
+    Serial.println(wipass);
+
+    if (condition == "nor")
+    {
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(winame, wipass);
+        while (WiFi.status() != WL_CONNECTED)
+        {
+            delay(500);
+        }
+        brightness_level = brightness;
+        strip.begin();
+        strip.setBrightness(brightness_level.toInt());
+        strip.show();
+        //    colorWipe("0,0,0,0,0,0", "0", "0");
+        colorWipe("153,255,255,255,153,255", "0", "0");
+        colorWipe("153,255,255,255,153,255", "1", "0");
+        colorWipe("153,255,255,255,153,255", "2", "0");
+        MQTT_Initialize();
+    }
+    else if (condition == "reset")
+    {
+
+        ap_mode_data_reciver(true);
+    }
+    else
+    {
+        ap_mode_data_reciver(false);
+    }
+}
+void setup()
+{
+
+    WiFi.softAPConfig(local_IP, gateway, subnet);
+    pinMode(SENSOR_PIN1, INPUT);
+    pinMode(SENSOR_PIN2, INPUT);
+    pinMode(SENSOR_PIN3, INPUT);
+    pinMode(led1, OUTPUT);
+    pinMode(led2, OUTPUT);
+    pinMode(led3, OUTPUT);
+    EEPROM.begin(512);
+    reset_led = led2;
+    Serial.begin(115200);
+    client->setInsecure();
+    getter();
+}
+
+void loop()
+{
+    // update_firmware();
+    // if (WiFi.status() == WL_CONNECTED) {
+    //   if (run_mqtt_connection)
+    //     MQTT_Initialize();
+    //   MQTT_LOOP();
+    // }
+
+    if (condition != "nor")
+    {
+        if (ConnectToWifi)
+        {
+
+            WiFi.disconnect();
+            WiFi.begin(winame, wipass);
+            ConnectToWifi = false;
+        }
+
+        //    while (WiFi.status() != WL_CONNECTED && ConnectToWifi)
+        //    {
+        //      Serial.print('.');
+        //      delay(1000);
+        //    }
+        if ((millis() - lastTime && WiFi.status() != WL_CONNECTED) > 10000)
+        {
+            wifilist = WifiScan();
+            lastTime = millis();
+        }
+
+        //    if (run_signup)
+        //    {
+        //      sigup_key();
+        //    }
+        if (save_reset)
+            save_reset_EEROM();
+    }
+    else
+    {
+        //    reset_data();
+        if (lock == "0")
+        {
+            currentState1 = digitalRead(SENSOR_PIN1);
+            currentState2 = digitalRead(SENSOR_PIN2);
+            currentState3 = digitalRead(SENSOR_PIN3);
+            if (lastState1 == HIGH && currentState1 == LOW)
+            {
+                if (ledstate1 == LOW)
+                {
+                    colorWipe("153,255,255,255,153,255", "1", "1");
+                    digitalWrite(led1, HIGH);
+                    ledstate1 = HIGH;
+                    post1 = HIGH;
+                }
+                else
+                {
+                    colorWipe("153,255,255,255,153,255", "1", "0");
+                    digitalWrite(led1, LOW);
+                    ledstate1 = LOW;
+                    post1 = LOW;
+                }
+                post = HIGH;
+                lastTimePost = millis();
+            }
+            if (lastState2 == HIGH && currentState2 == LOW)
+            {
+                if (ledstate2 == LOW)
+                {
+                    colorWipe("153,255,255,255,153,255", "2", "1");
+                    digitalWrite(led2, HIGH);
+                    ledstate2 = HIGH;
+                    post2 = HIGH;
+                }
+                else
+                {
+                    colorWipe("153,255,255,255,153,255", "2", "0");
+                    digitalWrite(led2, LOW);
+                    ledstate2 = LOW;
+                    post2 = LOW;
+                }
+                post = HIGH;
+                lastTimePost = millis();
+            }
+            if (lastState3 == HIGH && currentState3 == LOW)
+            {
+                if (ledstate3 == LOW)
+                {
+                    colorWipe("153,255,255,255,153,255", "3", "1");
+                    digitalWrite(led3, HIGH);
+                    ledstate3 = HIGH;
+                    post3 = HIGH;
+                }
+                else
+                {
+                    colorWipe("153,255,255,255,153,255", "3", "0");
+                    digitalWrite(led3, LOW);
+                    ledstate3 = LOW;
+                    post3 = LOW;
+                }
+                post = HIGH;
+                lastTimePost = millis();
+            }
+            lastState1 = currentState1;
+            lastState2 = currentState2;
+            lastState3 = currentState3;
+        }
+        MQTT_LOOP();
+        MQTT_Message_Publisher(String(post1), String(post2), String(post3));
+    }
+}

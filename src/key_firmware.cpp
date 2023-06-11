@@ -6,9 +6,11 @@
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
 #include <WiFiClientSecureBearSSL.h>
+// #include <WiFiClient.h>
 #include <Adafruit_NeoPixel.h>
 #include <WebSocketsClient.h>
 #include <MQTTPubSubClient.h>
+
 #define LED_COUNT 3
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
@@ -16,6 +18,9 @@ unsigned long timerDelaypost = 5000;
 unsigned long reset_pressedTime = 0;
 unsigned long reset_releasedTime = 0;
 unsigned long reset_last_time = 0;
+unsigned long timea = 0;
+unsigned long reconnect_websocket = 0;
+unsigned long reconnect_mqtt = 0;
 const char *PARAM_MESSAGE = "message";
 const int BUTTON_PIN = 7;
 const int LONG_PRESS_TIME = 10000;
@@ -24,6 +29,9 @@ bool save_reset = false;
 bool run_mqtt_connection = false;
 bool connecting = false;
 bool MQTT_Connected = false;
+bool is_checking_internet_connection = false;
+bool is_checked_internet_connection = false;
+bool is_internet_available = false;
 bool subscribed = false;
 bool ConnectToWifi = false;
 bool update_os = false;
@@ -56,8 +64,9 @@ int post2 = LOW;
 int post3 = LOW;
 String firmware = "1.0.0";
 String k_type = "s3";
+String wifi_mac = WiFi.macAddress();
 String snumber = WiFi.macAddress() + ESP.getChipId() + ESP.getFlashChipId();
-String user = WiFi.macAddress().substring(0, 5) + ESP.getFlashChipId();
+String user = WiFi.macAddress().substring(0, 6) + ESP.getFlashChipId();
 String client_id = String(ESP.getChipId());
 String topic = "";
 String pass = "";
@@ -85,7 +94,10 @@ HTTPClient https;
 WebSocketsClient websocketclient;
 MQTTPubSubClient mqtt;
 
-std::unique_ptr<BearSSL::WiFiClientSecure> client(new BearSSL::WiFiClientSecure);
+// std::unique_ptr<BearSSL::WiFiClientSecure> client(new BearSSL::WiFiClientSecure);
+WiFiClientSecure client;
+// WiFiClient cl;
+
 Adafruit_NeoPixel strip = Adafruit_NeoPixel(LED_COUNT, D8, NEO_GRB + NEO_KHZ800);
 int readStringFromEEPROM(int addrOffset, String *strToRead)
 {
@@ -120,7 +132,7 @@ void colorWipe(String color, String led_num, String k)
     String G_off = "";
     String B_off = "";
     String Turn = "R";
-    for (int i = 0; i<color.length(); i++)
+    for (int i = 0; i < color.length(); i++)
     {
         if (color[i] != ',')
         {
@@ -293,8 +305,6 @@ void updating_firmware_led(String state)
         //    exit
     }
 }
-
-
 
 void ap_mode_data_reciver(bool resetwifi)
 {
@@ -499,10 +509,51 @@ void reset_data()
         reset_lastState = reset_currentState;
     }
 }
+void webSocketEvent(WStype_t type, uint8_t *payload, size_t length)
+{
+    Serial.println(*payload);
 
+    switch (type)
+    {
+    case WStype_ERROR:
+        Serial.println("[WSc] Disconnected!\n");
+        break;
+    case WStype_DISCONNECTED:
+        Serial.printf("[WSc] Disconnected!\n");
+        break;
+    case WStype_CONNECTED:
+    {
+        Serial.printf("[WSc] Connected to url: %s\n", payload);
+
+        // send message to server when Connected
+        // webSocket.sendTXT("Connected");
+    }
+    break;
+    case WStype_TEXT:
+        Serial.printf("[WSc] get text: %s\n", payload);
+
+        // send message to server
+        // webSocket.sendTXT("message here");
+        break;
+    case WStype_BIN:
+        Serial.printf("[WSc] get binary length: %u\n", length);
+        hexdump(payload, length);
+
+        // send data to server
+        // webSocket.sendBIN(payload, length);
+        break;
+    case WStype_PING:
+        // pong will be send automatically
+        Serial.printf("[WSc] get ping\n");
+        break;
+    case WStype_PONG:
+        // answer to a ping we send
+        Serial.printf("[WSc] get pong\n");
+        break;
+    }
+}
 void MQTT_Message_Handler(String payload)
 {
-    Serial.println(payload);
     JSONVar myObject = JSON.parse(payload);
     String req = JSON.stringify(myObject["req"]);
     String updatefirmware = JSON.stringify(myObject[snumber.substring(0, 5)]);
@@ -514,10 +565,6 @@ void MQTT_Message_Handler(String payload)
     String k3_color = JSON.stringify(myObject["k3_color"]);
     String brightness1 = JSON.stringify(myObject["brightness"]);
     String child_lock = JSON.stringify(myObject["child_lock"]);
-    Serial.println(k1);
-    Serial.println(k1_color);
-    Serial.println(String(ledstate1));
-
     req.replace("\"", "");
     k1.replace("\"", "");
     k2.replace("\"", "");
@@ -603,91 +650,186 @@ void MQTT_Message_Publisher(String k1, String k2, String k3)
 void MQTT_Subscriber()
 {
     // bool subscribe(const String& topic, const uint8_t qos, const topic_callback_t& cb) {
+    if (mqtt.isConnected())
+    {
 
-    mqtt.subscribe(topic, [](const String &payload, const size_t size)
-                   { MQTT_Message_Handler(payload); });
-    subscribed = true;
+        mqtt.subscribe(topic, [](const String &payload, const size_t size)
+                       { MQTT_Message_Handler(payload); });
+        subscribed = true;
+    }
+}
+void Check_Internet()
+{
+    if (!is_checked_internet_connection)
+    {
+        is_checking_internet_connection = true;
+
+        https.begin(client, "https://emox.oxxa.ir/");
+        int http_code = https.GET();
+        Serial.println(http_code);
+        https.end();
+        client.stopAll();
+        websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
+
+        if (http_code == 404)
+        {
+
+            is_internet_available = true;
+            is_checked_internet_connection = true;
+            mqtt.setOptions(10, true, 3000);
+            mqtt.begin(websocketclient);
+        }
+
+        is_checking_internet_connection = false;
+    }
 }
 void MQTT_Initialize()
 {
+    if (WiFi.status() == WL_CONNECTED)
+    {
+        // https.begin(client, "https://emox.oxxa.ir/");
+        // int http_code = https.GET();
+        // Serial.println(http_code);
+        // https.end();
+        // client.stopAll();
 
-    websocketclient.setReconnectInterval(2000);
+        // switch (client.status())
+        // {
+        // case CLOSED:
+        //     Serial.println("http_code_status: CLOSED");
+        //     break;
+        // case CLOSING:
+        //     Serial.println("http_code_status: CLOSING");
+        //     break;
+        // case LISTEN:
+        //     Serial.println("http_code_status: LISTEN");
+        //     break;
+        // case CLOSE_WAIT:
+        //     Serial.println("http_code_status: CLOSE_WAIT ");
+        //     break;
+        // case ESTABLISHED:
+        //     Serial.println("http_code_status: ESTABLISHED");
+        //     break;
+        // case TIME_WAIT:
+        //     Serial.println("http_code_status: TIME_WAIT");
+        //     break;
+        // }
 
-    websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
-    //  websocketclient.enableHeartbeat(10000, 3000, 10);
-
-    // mqtt.setOptions(keep_alive_sec, clean_season, time_out_mili_sec);
-    mqtt.setOptions(10, true, 30000);
-
-    // initialize mqtt websocketclient
-    mqtt.begin(websocketclient);
-
-    Serial.print("connecting to mqtt broker...");
-    //  mqtt.connect("client_id", "username", "password")
-
-    mqtt.connect(client_id, user, pass);
-    // while (!mqtt.connect(client_id, user, pass))
-    // {
-    //   Serial.print(".");
-    //   delay(1000);
-    // }
-    Serial.println(" connected!");
-    subscribed = false;
-
-    // MQTT_Subscriber();
+        // if (http_code == 404 && client.status() == CLOSED)
+        // {
+        //     websocketclient.setReconnectInterval(2000);
+        // WebSocketsClient websocketclient;
+        // MQTTPubSubClient mqtt;
+        websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
+                                                                              //     websocketclient.setExtraHeaders("");
+        //     // mqtt.setOptions(keep_alive_sec, clean_season, time_out_mili_sec);
+        mqtt.setOptions(10, true, 3000);
+        mqtt.begin(websocketclient);
+    }
 }
 void MQTT_LOOP()
 {
-    mqtt.update(); // should be called
 
-    // client.loop();
-    // if (!websocketclient.isConnected())
-    // {
-    //   Serial.println("reconnecting...");
-    //   websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
-    //   //  websocketclient.enableHeartbeat(10000, 3000, 10);
-
-    //   // mqtt.setOptions(keep_alive_sec, clean_season, time_out_mili_sec);
-    //   mqtt.setOptions(10, true, 30000);
-
-    //   // initialize mqtt websocketclient
-    //   mqtt.begin(websocketclient);
-    //   mqtt.connect(client_id, user, pass);
-    // }
-    if (!mqtt.isConnected())
+    if (!websocketclient.isConnected())
     {
-        MQTT_Connected = false;
-        if (!connecting)
+        if (!is_checking_internet_connection)
         {
-            Serial.println("reconnecting...");
-            mqtt.connect(client_id, user, pass);
-            connecting = true;
-            subscribed = false;
+            if (is_internet_available)
+            {
+                websocketclient.loop();
+                delay(10);
+                subscribed = false;
+            }
+
+            if (!is_checked_internet_connection)
+            {
+                is_internet_available = false;
+            }
+            if (WiFi.status() == WL_CONNECTED && !is_internet_available && (millis() - reconnect_websocket) > 10000)
+            {
+                reconnect_websocket = millis();
+                Check_Internet();
+            }
         }
+
+        // if (WiFi.status() == WL_CONNECTED && (millis() - reconnect_websocket) > 10000)
+        // {
+        //     is_checked_internet_connection = false;
+        //     is_internet_available = false;
+        //     // WiFiClient clienta;
+        //     // HTTPClient httpa;
+        //     // httpa.begin(clienta, "http://emox.oxxa.ir/");
+        //     // int http_code = https.GET();
+        //     // httpa.end();
+
+        //     if (404 == 404)
+        //     {
+        //         Serial.println("reconnecting websocket...");
+
+        //         // mqtt.disconnect();
+        //         // websocketclient.disconnect();
+        //         // mqtt.disconnect();
+        //         // mqtt.setTimeout(0);
+        //         // websocketclient.setReconnectInterval(1000);
+        //         // websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
+        //         // mqtt.begin(websocketclient);
+        //         // mqtt.connect(client_id, user, pass);
+        // reconnect_websocket = millis();
+        //     }
+        //     else
+        //         Serial.println("internet problems");
+        // }
     }
     else
     {
-        MQTT_Connected = true;
-        if (send_ver)
+        is_checked_internet_connection = false;
+        // should be called
+
+        //   // initialize mqtt websocketclient
+        //   mqtt.begin(websocketclient);
+        //   mqtt.connect(client_id, user, pass);
+        // }
+        if (!mqtt.isConnected())
         {
-            mqtt.publish("version", firmware);
-            send_ver = false;
+            // mqtt.connect(client_id, user, pass);
+
+            if ((millis() - reconnect_mqtt) > 10000)
+            {
+                Serial.println("reconnecting mqtt...");
+                MQTT_Connected = false;
+
+                // mqtt.setTimeout(500);
+                mqtt.connect(client_id, user, pass);
+                subscribed = false;
+                reconnect_mqtt = millis();
+            }
         }
-        //    // sub agin
-        //    connecting = false;
-        if (!subscribed)
-            MQTT_Subscriber();
-        //    // publish message
-        //    // static uint32_t prev_ms = millis();
-        //    // if (millis() > prev_ms + 1000)
-        //    // {
-        //    //   prev_ms = millis();
-        //    //   //        mqtt.publish("/hello", "world");
-        //    //   Serial.println(client.isConnected());
-        //    // }
-        //
+        else
+        {
+            mqtt.update();
+            MQTT_Connected = true;
+            if (send_ver)
+            {
+                mqtt.publish(topic, "{\"version\":\"" + firmware + "\"}");
+                send_ver = false;
+            }
+            //    // sub agin
+            //    connecting = false;
+            if (!subscribed)
+                MQTT_Subscriber();
+            //    // publish message
+            //    // static uint32_t prev_ms = millis();
+            //    // if (millis() > prev_ms + 1000)
+            //    // {
+            //    //   prev_ms = millis();
+            //    //   //        mqtt.publish("/hello", "world");
+            //    //   Serial.println(client.isConnected());
+            //    // }
+            //
+        }
     }
 }
+
 void update_started()
 {
     CurrentRGB = 0;
@@ -724,7 +866,8 @@ void update_firmware()
         ESPhttpUpdate.onError(update_error);
         ESPhttpUpdate.rebootOnUpdate(true);
 
-        t_httpUpdate_return ret = ESPhttpUpdate.update(update_client, serverName + "/" + update_url + "/");
+        // t_httpUpdate_return ret = ESPhttpUpdate.update(update_client, serverName + "/" + update_url + "/");
+        ESPhttpUpdate.update(update_client, serverName + "/" + update_url + "/");
     }
 }
 
@@ -746,6 +889,7 @@ void save_reset_EEROM()
     ESP.restart();
 }
 void getter()
+
 {
 
     int newStr1AddrOffset = readStringFromEEPROM(eepromOffset, &condition);
@@ -754,11 +898,11 @@ void getter()
     int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &brightness);
     int newStr5AddrOffset = readStringFromEEPROM(newStr4AddrOffset, &winame);
     readStringFromEEPROM(newStr5AddrOffset, &wipass);
-    Serial.println(condition);
-    Serial.println(pass);
-    Serial.println(topic);
-    Serial.println(brightness);
-    Serial.println(wipass);
+    // Serial.println(condition);
+    // Serial.println(pass);
+    // Serial.println(topic);
+    // Serial.println(brightness);
+    // Serial.println(wipass);
 
     if (condition == "nor")
     {
@@ -788,9 +932,11 @@ void getter()
         ap_mode_data_reciver(false);
     }
 }
+
 void setup()
 {
-
+    user.replace(":", "");
+    snumber.replace(":", "");
     WiFi.softAPConfig(local_IP, gateway, subnet);
     pinMode(SENSOR_PIN1, INPUT);
     pinMode(SENSOR_PIN2, INPUT);
@@ -801,12 +947,17 @@ void setup()
     EEPROM.begin(512);
     reset_led = led2;
     Serial.begin(115200);
-    client->setInsecure();
+    Serial.setDebugOutput(true);
+    client.setInsecure();
+    client.setNoDelay(true);
+
+    // client.setInsecure();
+
     getter();
 }
-
 void loop()
 {
+
     // update_firmware();
     // if (WiFi.status() == WL_CONNECTED) {
     //   if (run_mqtt_connection)
@@ -816,6 +967,7 @@ void loop()
 
     if (condition != "nor")
     {
+
         if (ConnectToWifi)
         {
 
@@ -829,7 +981,7 @@ void loop()
         //      Serial.print('.');
         //      delay(1000);
         //    }
-        if ((millis() - lastTime && WiFi.status() != WL_CONNECTED) > 10000)
+        if ((millis() - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
         {
             wifilist = WifiScan();
             lastTime = millis();
@@ -854,14 +1006,15 @@ void loop()
             {
                 if (ledstate1 == LOW)
                 {
-                    colorWipe("153,255,255,255,153,255", "1", "1");
+                    colorWipe(color1, "0", "1");
                     digitalWrite(led1, HIGH);
                     ledstate1 = HIGH;
                     post1 = HIGH;
                 }
                 else
                 {
-                    colorWipe("153,255,255,255,153,255", "1", "0");
+                    colorWipe(color1, "0", "0");
+
                     digitalWrite(led1, LOW);
                     ledstate1 = LOW;
                     post1 = LOW;
@@ -873,14 +1026,14 @@ void loop()
             {
                 if (ledstate2 == LOW)
                 {
-                    colorWipe("153,255,255,255,153,255", "2", "1");
+                    colorWipe(color2, "1", "1");
                     digitalWrite(led2, HIGH);
                     ledstate2 = HIGH;
                     post2 = HIGH;
                 }
                 else
                 {
-                    colorWipe("153,255,255,255,153,255", "2", "0");
+                    colorWipe(color2, "1", "0");
                     digitalWrite(led2, LOW);
                     ledstate2 = LOW;
                     post2 = LOW;
@@ -892,14 +1045,14 @@ void loop()
             {
                 if (ledstate3 == LOW)
                 {
-                    colorWipe("153,255,255,255,153,255", "3", "1");
+                    colorWipe(color3, "2", "1");
                     digitalWrite(led3, HIGH);
                     ledstate3 = HIGH;
                     post3 = HIGH;
                 }
                 else
                 {
-                    colorWipe("153,255,255,255,153,255", "3", "0");
+                    colorWipe(color3, "2", "0");
                     digitalWrite(led3, LOW);
                     ledstate3 = LOW;
                     post3 = LOW;
@@ -913,5 +1066,18 @@ void loop()
         }
         MQTT_LOOP();
         MQTT_Message_Publisher(String(post1), String(post2), String(post3));
+        if ((millis() - timea) > 2000 && client.status() == CLOSED)
+        {
+            // https.begin(client, "https://emox.oxxa.ir/");
+            // int http_code = https.GET();
+            // https.end();
+
+            // Serial.println(http_code);
+
+            Serial.println("WIFI CONNECTED: " + String(WiFi.isConnected()));
+            Serial.println("WEBSOCKET CONNECTED: " + String(websocketclient.isConnected()));
+            Serial.println("MQTT CONNECTED: " + String(mqtt.isConnected()));
+            timea = millis();
+        }
     }
 }

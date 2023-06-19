@@ -5,8 +5,8 @@
 #include <Arduino_JSON.h>
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
-#include <WiFiClientSecureBearSSL.h>
-// #include <WiFiClient.h>
+// #include <WiFiClientSecureBearSSL.h>
+#include <WiFiClient.h>
 #include <Adafruit_NeoPixel.h>
 #include <WebSocketsClient.h>
 #include <MQTTPubSubClient.h>
@@ -35,6 +35,7 @@ bool is_internet_available = false;
 bool subscribed = false;
 bool ConnectToWifi = false;
 bool update_os = false;
+bool run_signup = false;
 bool send_ver = false;
 int reset_lastState = LOW;
 int reset_currentState;
@@ -81,6 +82,7 @@ String brightness_level = "50";
 String wifilist = "";
 String condition;
 String winame;
+String code;
 String wipass;
 String ap_ssid = "OxxaProduct";
 String ap_password = "123456789";
@@ -330,14 +332,21 @@ void ap_mode_data_reciver(bool resetwifi)
       }
       if (request->url() == "/wificonnection/")
       {
+        
         if (WiFi.status() != WL_CONNECTED)
         {
           request->send(400, "application/json", "{\"data\":\"can not connect to wifi\"}");
         }
+        
         else
         {
-          request->send(200, "application/json", "{\"data\":\"ok\"}");
-          //          run_signup = true;
+          request->send(200, "application/json", "{\"data\":\"" + String(signup_status) + "\"}");
+
+          if(signup_status == 201){
+                      save_reset = true;
+
+          }
+        //    run_signup = true;
         }
       }
       // if (request->url() == "/signupstatus/") {
@@ -360,16 +369,17 @@ void ap_mode_data_reciver(bool resetwifi)
           winame.replace("\"", "");
           wipass = JSON.stringify(myObject["b"]);
           wipass.replace("\"", "");
-
-          if (winame != "null" && wipass != "null")
+          code = JSON.stringify(myObject["k"]);
+          code.replace("\"", "");
+          if (winame != "null" && wipass != "null" && code!= "null")
           {
             //            run_signup = false;
 
             ConnectToWifi = true;
-            String mac = WiFi.macAddress();
-            mac.replace(":", "");
-
-            request->send(200, "application/json", "{\"c\":\"" + String(ESP.getChipId()) + "\",\"d\":\"" + String(ESP.getFlashChipId()) + "\",\"e\":\"" + mac + "\",\"f\":\"" + k_type + "\"}");
+            // String mac = WiFi.macAddress();
+            // mac.replace(":", "");
+            request->send(200, "application/json", "{\"data\":\"ok\"}");
+            // request->send(200, "application/json", "{\"c\":\"" + String(ESP.getChipId()) + "\",\"d\":\"" + String(ESP.getFlashChipId()) + "\",\"e\":\"" + mac + "\",\"f\":\"" + k_type + "\"}");
           }
 
           else
@@ -933,6 +943,30 @@ void getter()
     }
 }
 
+void signup_key()
+{
+    client.setInsecure();
+    https.begin(client, serverName + "signup/");
+    https.addHeader("Content-Type", "application/json");
+
+    int httpResponseCode;
+    wifi_mac.replace(":", "");
+    httpResponseCode = https.POST("{\"chip_id\":\"" + String(ESP.getChipId()) + "\" ,\"flash_id\":\"" + String(ESP.getFlashChipId()) + "\",\"k_type\":\"" + k_type + "\",\"mac\":\"" + wifi_mac + "\" ,\"code\":\"" + code + "\"}");
+    if (httpResponseCode == 201)
+    {
+        run_signup = false;
+        const String &payload = https.getString();
+        JSONVar myObject = JSON.parse(payload);
+
+        topic = JSON.stringify(myObject["t"]);
+        topic.replace("\"", "");
+        pass = JSON.stringify(myObject["p"]);
+        pass.replace("\"", "");
+    }
+
+    signup_status = httpResponseCode;
+    https.end();
+}
 void setup()
 {
     user.replace(":", "");
@@ -968,29 +1002,27 @@ void loop()
     if (condition != "nor")
     {
 
+        if (WiFi.status() == WL_CONNECTED && run_signup && (millis() - lastTime) > 5000)
+        {
+            signup_key();
+            lastTime = millis();
+        }
+
         if (ConnectToWifi)
         {
 
             WiFi.disconnect();
             WiFi.begin(winame, wipass);
             ConnectToWifi = false;
+            run_signup = true;
         }
 
-        //    while (WiFi.status() != WL_CONNECTED && ConnectToWifi)
-        //    {
-        //      Serial.print('.');
-        //      delay(1000);
-        //    }
         if ((millis() - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
         {
             wifilist = WifiScan();
             lastTime = millis();
         }
 
-        //    if (run_signup)
-        //    {
-        //      sigup_key();
-        //    }
         if (save_reset)
             save_reset_EEROM();
     }

@@ -24,7 +24,7 @@ unsigned long reconnect_mqtt = 0;
 const char *PARAM_MESSAGE = "message";
 const int BUTTON_PIN = 7;
 const int LONG_PRESS_TIME = 10000;
-const int reset_time = 30000;
+const int reset_time = 180000;
 bool save_reset = false;
 bool run_mqtt_connection = false;
 bool connecting = false;
@@ -87,7 +87,10 @@ String wipass;
 String ap_ssid = "OxxaProduct";
 String ap_password = "123456789";
 String update_url = "";
-
+int pixelInterval = 50;           // Pixel Interval (ms)
+int pixelCycle = 0;               // Pattern Pixel Cycle
+uint16_t pixelNumber = LED_COUNT; // Total Number of Pixels
+unsigned long pixelPrevious = 0;  // Previous Pixel Millis
 IPAddress local_IP(192, 168, 4, 22);
 IPAddress gateway(192, 168, 4, 22);
 IPAddress subnet(255, 255, 255, 0);
@@ -127,6 +130,7 @@ int writeStringToEEPROM(int addrOffset, const String &strToWrite)
 }
 void colorWipe(String color, String led_num, String k)
 {
+
     String R = "";
     String G = "";
     String B = "";
@@ -201,7 +205,35 @@ void colorWipe(String color, String led_num, String k)
         strip.show();
     }
 }
+uint32_t Wheel(byte WheelPos)
+{
+    WheelPos = 255 - WheelPos;
+    if (WheelPos < 85)
+    {
+        return strip.Color(255 - WheelPos * 3, 0, WheelPos * 3);
+    }
+    if (WheelPos < 170)
+    {
+        WheelPos -= 85;
+        return strip.Color(0, WheelPos * 3, 255 - WheelPos * 3);
+    }
+    WheelPos -= 170;
+    return strip.Color(WheelPos * 3, 255 - WheelPos * 3, 0);
+}
+void rainbow(uint8_t wait)
+{
 
+    if (pixelInterval != wait)
+        pixelInterval = wait;
+    for (uint16_t i = 0; i < pixelNumber; i++)
+    {
+        strip.setPixelColor(i, Wheel((i + pixelCycle) & 255)); //  Update delay time
+    }
+    strip.show(); //  Update strip to match
+    pixelCycle++; //  Advance current cycle
+    if (pixelCycle >= 256)
+        pixelCycle = 0; //  Loop the cycle back to the begining
+}
 String WifiScan()
 {
     String ssid;
@@ -307,7 +339,7 @@ void updating_firmware_led(String state)
         //    exit
     }
 }
-
+void Key_Setup() {}
 void ap_mode_data_reciver(bool resetwifi)
 {
     WiFi.mode(WIFI_AP_STA);
@@ -316,106 +348,107 @@ void ap_mode_data_reciver(bool resetwifi)
     {
         server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message, size_t len, size_t index, size_t total)
                              {
-      if (request->url() == "/getwifiscan/")
-      {
-        if (wifilist == "-1")
-          request->send(503, "application/json", "{\"data\":\"error happened while searching wifi\"}");
+                                 if (request->url() == "/getwifiscan/")
+                                 {
+                                     if (wifilist == "-1")
+                                         request->send(503, "application/json", "{\"data\":\"error happened while searching wifi\"}");
 
-        else if (wifilist == "0")
-          request->send(404, "application/json", "{\"data\":\"can not connect to wifi\"}");
+                                     else if (wifilist == "0")
+                                         request->send(404, "application/json", "{\"data\":\"can not connect to wifi\"}");
 
-        else
-        {
+                                     else
+                                     {
 
-          request->send(200, "application/json", wifilist);
-        }
-      }
-      if (request->url() == "/wificonnection/")
-      {
-        
-        if (WiFi.status() != WL_CONNECTED)
-        {
-          request->send(400, "application/json", "{\"data\":\"can not connect to wifi\"}");
-        }
-        
-        else
-        {
-          request->send(200, "application/json", "{\"data\":\"" + String(signup_status) + "\"}");
+                                         request->send(200, "application/json", wifilist);
+                                     }
+                                 }
+                                 if (request->url() == "/wificonnection/")
+                                 {
 
-          if(signup_status == 201){
-                      save_reset = true;
+                                     if (WiFi.status() != WL_CONNECTED)
+                                     {
+                                         request->send(400, "application/json", "{\"data\":\"can not connect to wifi\"}");
+                                     }
 
-          }
-        //    run_signup = true;
-        }
-      }
-      // if (request->url() == "/signupstatus/") {
-      //    if (mqtt.isConnected())
-      //      request->send(200, "application/json", "{\"data\":\"ok\"}");
-      //    else
-      //      request->send(400, "application/json", "{\"data\":\"can not connect to mqtt broker\"}");
-      //  }
-      if (request->url() == "/getdata/")
-      {
-        if (!index)
-        {
-          String data;
-          for (size_t i = 0; i < len; i++)
-          {
-            data += (char)message[i];
-          }
-          JSONVar myObject = JSON.parse(data);
-          winame = JSON.stringify(myObject["a"]);
-          winame.replace("\"", "");
-          wipass = JSON.stringify(myObject["b"]);
-          wipass.replace("\"", "");
-          code = JSON.stringify(myObject["k"]);
-          code.replace("\"", "");
-          if (winame != "null" && wipass != "null" && code!= "null")
-          {
-            //            run_signup = false;
+                                     else
+                                     {
+                                         request->send(200, "application/json", "{\"data\":\"" + String(signup_status) + "\"}");
 
-            ConnectToWifi = true;
-            // String mac = WiFi.macAddress();
-            // mac.replace(":", "");
-            request->send(200, "application/json", "{\"data\":\"ok\"}");
-            // request->send(200, "application/json", "{\"c\":\"" + String(ESP.getChipId()) + "\",\"d\":\"" + String(ESP.getFlashChipId()) + "\",\"e\":\"" + mac + "\",\"f\":\"" + k_type + "\"}");
-          }
+                                         if (signup_status == 201)
+                                         {
+                                             save_reset = true;
+                                         }
+                                         //    run_signup = true;
+                                     }
+                                 }
+                                 // if (request->url() == "/signupstatus/") {
+                                 //    if (mqtt.isConnected())
+                                 //      request->send(200, "application/json", "{\"data\":\"ok\"}");
+                                 //    else
+                                 //      request->send(400, "application/json", "{\"data\":\"can not connect to mqtt broker\"}");
+                                 //  }
+                                 if (request->url() == "/getdata/")
+                                 {
+                                     if (!index)
+                                     {
+                                         String data;
+                                         for (size_t i = 0; i < len; i++)
+                                         {
+                                             data += (char)message[i];
+                                         }
+                                         JSONVar myObject = JSON.parse(data);
+                                         winame = JSON.stringify(myObject["a"]);
+                                         winame.replace("\"", "");
+                                         wipass = JSON.stringify(myObject["b"]);
+                                         wipass.replace("\"", "");
+                                         code = JSON.stringify(myObject["k"]);
+                                         code.replace("\"", "");
+                                         if (winame != "null" && wipass != "null" && code != "null")
+                                         {
+                                             //            run_signup = false;
 
-          else
-          {
-            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
-          }
-        }
-      }
-      if (request->url() == "/getmqtt/")
-      {
-        if (!index)
-        {
-          String data;
-          for (size_t i = 0; i < len; i++)
-          {
-            data += (char)message[i];
-          }
-          JSONVar myObject = JSON.parse(data);
-          topic = JSON.stringify(myObject["p"]);
-          topic.replace("\"", "");
-          pass = JSON.stringify(myObject["t"]);
-          pass.replace("\"", "");
+                                             ConnectToWifi = true;
+                                             // String mac = WiFi.macAddress();
+                                             // mac.replace(":", "");
+                                             request->send(200, "application/json", "{\"data\":\"ok\"}");
+                                             // request->send(200, "application/json", "{\"c\":\"" + String(ESP.getChipId()) + "\",\"d\":\"" + String(ESP.getFlashChipId()) + "\",\"e\":\"" + mac + "\",\"f\":\"" + k_type + "\"}");
+                                         }
 
-          if (topic != "null" && pass != "null")
-          {
-            //            run_signup = false;
-            // MQTT_Initialize();
-            save_reset = true;
+                                         else
+                                         {
+                                             request->send(400, "application/json", "{\"data\":\"wrong data\"}");
+                                         }
+                                     }
+                                 }
+                                 //   if (request->url() == "/getmqtt/")
+                                 //   {
+                                 //     if (!index)
+                                 //     {
+                                 //       String data;
+                                 //       for (size_t i = 0; i < len; i++)
+                                 //       {
+                                 //         data += (char)message[i];
+                                 //       }
+                                 //       JSONVar myObject = JSON.parse(data);
+                                 //       topic = JSON.stringify(myObject["p"]);
+                                 //       topic.replace("\"", "");
+                                 //       pass = JSON.stringify(myObject["t"]);
+                                 //       pass.replace("\"", "");
 
-            request->send(200, "application/json", "{\"data\":\"ok\"}");
-          }
+                                 //       if (topic != "null" && pass != "null")
+                                 //       {
+                                 //         //            run_signup = false;
+                                 //         // MQTT_Initialize();
+                                 //         save_reset = true;
 
-          else
-            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
-        }
-      } });
+                                 //         request->send(200, "application/json", "{\"data\":\"ok\"}");
+                                 //       }
+
+                                 //       else
+                                 //         request->send(400, "application/json", "{\"data\":\"wrong data\"}");
+                                 //     }
+                                 //   }
+                             });
     }
     else
     {
@@ -481,21 +514,31 @@ void reset_data()
 {
 
     reset_currentState = digitalRead(SENSOR_PIN2);
+
     if ((millis() + reset_last_time) / 2 < reset_time)
     {
 
         if (reset_lastState == HIGH && reset_currentState == LOW)
         {
+            Serial.println("pressed");
+
             reset_pressedTime = millis();
         }
-        else if (reset_lastState == LOW && reset_currentState == HIGH)
-        {
-            reset_releasedTime = millis();
+        // else if (reset_lastState == LOW && reset_currentState == HIGH)
+        // {
+        //         Serial.println("toch3");
 
-            long pressDuration = reset_releasedTime - reset_pressedTime;
+        //     reset_releasedTime = millis();
+        if (reset_currentState == LOW)
+        {
+                long pressDuration = millis() - reset_pressedTime;
 
             if (pressDuration > LONG_PRESS_TIME)
             {
+
+                reset_pressedTime = millis();
+                Serial.println(pressDuration);
+
                 for (int i = 0; i < 512; i++)
                 {
                     EEPROM.write(i, 0);
@@ -514,6 +557,8 @@ void reset_data()
                 ESP.reset();
             }
         }
+
+        // }
 
         reset_last_time = millis();
         reset_lastState = reset_currentState;
@@ -934,11 +979,16 @@ void getter()
     }
     else if (condition == "reset")
     {
-
+        strip.begin();
+        strip.setBrightness(80);
+        strip.show();
         ap_mode_data_reciver(true);
     }
     else
     {
+        strip.begin();
+        strip.setBrightness(80);
+        strip.show();
         ap_mode_data_reciver(false);
     }
 }
@@ -981,7 +1031,7 @@ void setup()
     EEPROM.begin(512);
     reset_led = led2;
     Serial.begin(115200);
-    Serial.setDebugOutput(true);
+    // Serial.setDebugOutput(true);
     client.setInsecure();
     client.setNoDelay(true);
 
@@ -991,17 +1041,23 @@ void setup()
 }
 void loop()
 {
+    reset_data();
 
-    // update_firmware();
-    // if (WiFi.status() == WL_CONNECTED) {
-    //   if (run_mqtt_connection)
-    //     MQTT_Initialize();
-    //   MQTT_LOOP();
-    // }
+    if (WiFi.status() == WL_CONNECTED) {
+      if (run_mqtt_connection)
+        MQTT_Initialize();
+      MQTT_LOOP();
+    }
 
     if (condition != "nor")
     {
+        if (millis() - pixelPrevious >= pixelInterval)
+        { //  Check for expired time
+            pixelPrevious = millis();
+            rainbow(20);
+        }
 
+        Key_Setup();
         if (WiFi.status() == WL_CONNECTED && run_signup && (millis() - lastTime) > 5000)
         {
             signup_key();
@@ -1014,7 +1070,8 @@ void loop()
             WiFi.disconnect();
             WiFi.begin(winame, wipass);
             ConnectToWifi = false;
-            run_signup = true;
+            if (signup_status != 201)
+                run_signup = true;
         }
 
         if ((millis() - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
@@ -1028,9 +1085,17 @@ void loop()
     }
     else
     {
-        //    reset_data();
+        reset_data();
+        if (WiFi.status() == WL_CONNECTED)
+        {
+            update_firmware();
+            MQTT_LOOP();
+            MQTT_Message_Publisher(String(post1), String(post2), String(post3));
+        }
+
         if (lock == "0")
         {
+
             currentState1 = digitalRead(SENSOR_PIN1);
             currentState2 = digitalRead(SENSOR_PIN2);
             currentState3 = digitalRead(SENSOR_PIN3);
@@ -1096,8 +1161,7 @@ void loop()
             lastState2 = currentState2;
             lastState3 = currentState3;
         }
-        MQTT_LOOP();
-        MQTT_Message_Publisher(String(post1), String(post2), String(post3));
+
         if ((millis() - timea) > 2000 && client.status() == CLOSED)
         {
             // https.begin(client, "https://emox.oxxa.ir/");

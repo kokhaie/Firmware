@@ -5,12 +5,10 @@
 #include <Arduino_JSON.h>
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
-// #include <WiFiClientSecureBearSSL.h>
 #include <WiFiClient.h>
-#include <Adafruit_NeoPixel.h>
 #include <WebSocketsClient.h>
 #include <MQTTPubSubClient.h>
-
+#include <FastLED.h>
 #define LED_COUNT 3
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
@@ -63,6 +61,7 @@ int post = LOW;
 int post1 = LOW;
 int post2 = LOW;
 int post3 = LOW;
+int scanResult;
 String firmware = "1.0.0";
 String k_type = "s3";
 String wifi_mac = WiFi.macAddress();
@@ -87,7 +86,7 @@ String wipass;
 String ap_ssid = "OxxaProduct";
 String ap_password = "123456789";
 String update_url = "";
-int pixelInterval = 50;           // Pixel Interval (ms)
+int pixelInterval = 10;           // Pixel Interval (ms)
 int pixelCycle = 0;               // Pattern Pixel Cycle
 uint16_t pixelNumber = LED_COUNT; // Total Number of Pixels
 unsigned long pixelPrevious = 0;  // Previous Pixel Millis
@@ -98,12 +97,10 @@ AsyncWebServer server(3000);
 HTTPClient https;
 WebSocketsClient websocketclient;
 MQTTPubSubClient mqtt;
+CRGB leds[LED_COUNT];
+CRGBPalette16 currentPalette;
 
-// std::unique_ptr<BearSSL::WiFiClientSecure> client(new BearSSL::WiFiClientSecure);
 WiFiClientSecure client;
-// WiFiClient cl;
-
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(LED_COUNT, D8, NEO_GRB + NEO_KHZ800);
 int readStringFromEEPROM(int addrOffset, String *strToRead)
 {
     int newStrLen = EEPROM.read(addrOffset);
@@ -128,9 +125,11 @@ int writeStringToEEPROM(int addrOffset, const String &strToWrite)
     EEPROM.commit();
     return addrOffset + 1 + len;
 }
+
 void colorWipe(String color, String led_num, String k)
 {
-
+    leds[0] = CRGB::Red;
+    leds[0].addToRGB(20);
     String R = "";
     String G = "";
     String B = "";
@@ -196,45 +195,33 @@ void colorWipe(String color, String led_num, String k)
     {
         if (k == "1")
         {
-            strip.setPixelColor(led_num.toInt(), strip.Color(R.toInt(), G.toInt(), B.toInt()));
+            // strip.setPixelColor(led_num.toInt(), strip.Color(R.toInt(), G.toInt(), B.toInt()));
+            leds[led_num.toInt()].setRGB(R.toInt(), G.toInt(), B.toInt());
         }
         else
         {
-            strip.setPixelColor(led_num.toInt(), strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
+            // strip.setPixelColor(led_num.toInt(), strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
+            leds[led_num.toInt()].setRGB(R_off.toInt(), G_off.toInt(), B_off.toInt());
         }
-        strip.show();
+        // strip.show();
+        FastLED.show();
     }
 }
-uint32_t Wheel(byte WheelPos)
-{
-    WheelPos = 255 - WheelPos;
-    if (WheelPos < 85)
-    {
-        return strip.Color(255 - WheelPos * 3, 0, WheelPos * 3);
-    }
-    if (WheelPos < 170)
-    {
-        WheelPos -= 85;
-        return strip.Color(0, WheelPos * 3, 255 - WheelPos * 3);
-    }
-    WheelPos -= 170;
-    return strip.Color(WheelPos * 3, 255 - WheelPos * 3, 0);
-}
-void rainbow(uint8_t wait)
-{
 
-    if (pixelInterval != wait)
-        pixelInterval = wait;
-    for (uint16_t i = 0; i < pixelNumber; i++)
+void FillLEDsFromPaletteColors(uint8_t colorIndex)
+{
+    uint8_t brightness = 255;
+
+    for (int i = 0; i < LED_COUNT; ++i)
     {
-        strip.setPixelColor(i, Wheel((i + pixelCycle) & 255)); //  Update delay time
+        // leds[i] = ColorFromPalette(RainbowColors_p, colorIndex, brightness, LINEARBLEND);
+        leds[i] = ColorFromPalette(RainbowStripeColors_p, colorIndex, brightness, LINEARBLEND);
+        colorIndex += 3;
     }
-    strip.show(); //  Update strip to match
-    pixelCycle++; //  Advance current cycle
-    if (pixelCycle >= 256)
-        pixelCycle = 0; //  Loop the cycle back to the begining
+    FastLED.show();
 }
-String WifiScan()
+
+void WifiScan(int n)
 {
     String ssid;
     int32_t rssi;
@@ -242,17 +229,12 @@ String WifiScan()
     String bssid;
     int32_t w_channel;
     bool hidden;
-    int scanResult;
     String list = "";
-    scanResult = WiFi.scanNetworks(/*async=*/false, /*hidden=*/true);
-    if (scanResult == 0)
-    {
-        return "0";
-    }
-    else if (scanResult > 0)
-    {
+    // int n = WiFi.scanComplete();
 
-        for (int8_t i = 0; i < scanResult; i++)
+    // if (n >= 0)
+    // {
+        for (int8_t i = 0; i < n; i++)
         {
             ssid = WiFi.SSID(i);
             encryptionType = WiFi.encryptionType(i);
@@ -266,37 +248,42 @@ String WifiScan()
             }
 
             list += "{\"ssid\":\"" + ssid + "\",\"encryptionType\":\"" + encryptionType + "\",\"rssi\":\"" + rssi + "\",\"hidden\":\"" + hidden + "\",\"w_channel\":\"" + w_channel + "\",\"bssid\":\"" + bssid + "\"}";
-            delay(0);
+            // delay(0);
         }
         list = "[" + list + "]";
-        return list;
-    }
-    else
-    {
-        return "-1";
-    }
+        wifilist = list;
+    // }
+    // else
+    // {
+    //     return "-1";
+    // }
 
-    delay(5000);
+    // delay(5000);
 }
 
-void stript_brightness(String num)
+void stript_brightness(int num)
 {
-    for (int i = 0; i < 512; i++)
-    {
-        EEPROM.write(i, 0);
-    }
-    EEPROM.commit();
+    // for (int i = 0; i < 512; i++)
+    // {
+    //     EEPROM.write(i, 0);
+    // }
+    // EEPROM.commit();
     brightness = num;
-    int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
-    int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
-    int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
-    int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
-    int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
-    writeStringToEEPROM(str5AddrOffset, wipass);
-    strip.clear();
-    strip.show();
-    delay(500);
-    ESP.reset();
+    for (int i = 0; i < LED_COUNT; i++)
+        leds[i].maximizeBrightness(num);
+
+    // int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
+    // int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
+    // int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
+    // int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
+    // int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
+    // writeStringToEEPROM(str5AddrOffset, wipass);
+    // strip.clear();
+    // FastLED.clear();
+    FastLED.show();
+    // strip.show();
+    // delay(500);
+    // ESP.reset();
 }
 void updating_firmware_led(String state)
 {
@@ -306,15 +293,18 @@ void updating_firmware_led(String state)
         for (int i = 0; i <= LED_COUNT; i++)
         {
             if (i == CurrentRGB)
-                strip.setPixelColor(i, strip.Color(66, 255, 160));
+                leds[i].setRGB(66, 255, 160);
+            // strip.setPixelColor(i, strip.Color(66, 255, 160));
             else
-                strip.setPixelColor(i, strip.Color(0, 0, 0));
+                leds[i].setRGB(0, 0, 0);
+            // strip.setPixelColor(i, strip.Color(0, 0, 0));
         }
         if (CurrentRGB == LED_COUNT)
             CurrentRGB = 0;
         else
             CurrentRGB++;
-        strip.show();
+        // strip.show();
+        FastLED.show();
     }
     else if (state == "error")
     {
@@ -322,8 +312,10 @@ void updating_firmware_led(String state)
         CurrentRGB = 0;
 
         for (int i = 0; i <= LED_COUNT; i++)
-            strip.setPixelColor(i, strip.Color(255, 255, 0));
-        strip.show();
+            leds[i].setRGB(255, 255, 0);
+        // strip.setPixelColor(i, strip.Color(255, 255, 0));
+        // strip.show();
+        FastLED.show();
         delay(2000);
     }
 
@@ -332,8 +324,10 @@ void updating_firmware_led(String state)
         CurrentRGB = 0;
 
         for (int i = 0; i <= LED_COUNT; i++)
-            strip.setPixelColor(i, strip.Color(204, 0, 204));
-        strip.show();
+            // strip.setPixelColor(i, strip.Color(204, 0, 204));
+            leds[i].setRGB(204, 0, 204);
+        // strip.show();
+        FastLED.show();
         delay(2000);
 
         //    exit
@@ -531,7 +525,7 @@ void reset_data()
         //     reset_releasedTime = millis();
         if (reset_currentState == LOW)
         {
-                long pressDuration = millis() - reset_pressedTime;
+            long pressDuration = millis() - reset_pressedTime;
 
             if (pressDuration > LONG_PRESS_TIME)
             {
@@ -545,14 +539,15 @@ void reset_data()
                 }
                 EEPROM.commit();
                 brightness = brightness_level;
-                int str1AddrOffset = writeStringToEEPROM(eepromOffset, "reset");
+                int str1AddrOffset = writeStringToEEPROM(eepromOffset, "");
                 int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
                 int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
-                int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
-                int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
-                writeStringToEEPROM(str5AddrOffset, wipass);
-                strip.clear();
-                strip.show();
+                int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, winame);
+                writeStringToEEPROM(str4AddrOffset, wipass);
+                // strip.clear();
+                // strip.show();
+                FastLED.clear();
+                FastLED.show();
                 delay(500);
                 ESP.reset();
             }
@@ -629,8 +624,10 @@ void MQTT_Message_Handler(String payload)
     k3_color.replace("\"", "");
     brightness1.replace("\"", "");
     child_lock.replace("\"", "");
+
     if (updatefirmware != "null")
     {
+        updatefirmware.replace("\"", "");
 
         update_url = updatefirmware;
         update_os = true;
@@ -684,7 +681,7 @@ void MQTT_Message_Handler(String payload)
     if (brightness1 != "null" && brightness != brightness1)
     {
         brightness = brightness1;
-        stript_brightness(brightness);
+        stript_brightness(brightness.toInt());
     }
 }
 void MQTT_Message_Publisher(String k1, String k2, String k3)
@@ -913,6 +910,14 @@ void update_firmware()
 {
     if (update_os)
     {
+        mqtt.disconnect();
+        websocketclient.disconnect();
+        while (websocketclient.isConnected() || mqtt.isConnected())
+        {
+            Serial.print("Oo");
+        }
+        https.begin(client, serverName + "signup/");
+
         WiFiClientSecure update_client;
         update_client.setInsecure();
         ESPhttpUpdate.onStart(update_started);
@@ -922,7 +927,8 @@ void update_firmware()
         ESPhttpUpdate.rebootOnUpdate(true);
 
         // t_httpUpdate_return ret = ESPhttpUpdate.update(update_client, serverName + "/" + update_url + "/");
-        ESPhttpUpdate.update(update_client, serverName + "/" + update_url + "/");
+        ESPhttpUpdate.update(update_client, serverName + "update/" + update_url + "/");
+        Serial.println(serverName + "/update/" + update_url + "/");
     }
 }
 
@@ -938,10 +944,10 @@ void save_reset_EEROM()
     int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
     int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
     int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
-    int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
-    int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
-    writeStringToEEPROM(str5AddrOffset, wipass);
-    ESP.restart();
+    // int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
+    int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, winame);
+    writeStringToEEPROM(str4AddrOffset, wipass);
+    // ESP.restart();
 }
 void getter()
 
@@ -950,9 +956,9 @@ void getter()
     int newStr1AddrOffset = readStringFromEEPROM(eepromOffset, &condition);
     int newStr2AddrOffset = readStringFromEEPROM(newStr1AddrOffset, &pass);
     int newStr3AddrOffset = readStringFromEEPROM(newStr2AddrOffset, &topic);
-    int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &brightness);
-    int newStr5AddrOffset = readStringFromEEPROM(newStr4AddrOffset, &winame);
-    readStringFromEEPROM(newStr5AddrOffset, &wipass);
+    // int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &brightness);
+    int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &winame);
+    readStringFromEEPROM(newStr4AddrOffset, &wipass);
     // Serial.println(condition);
     // Serial.println(pass);
     // Serial.println(topic);
@@ -968,9 +974,11 @@ void getter()
             delay(500);
         }
         brightness_level = brightness;
-        strip.begin();
-        strip.setBrightness(brightness_level.toInt());
-        strip.show();
+        FastLED.setBrightness(brightness_level.toInt());
+        FastLED.show();
+        // strip.begin();
+        // strip.setBrightness(brightness_level.toInt());
+        // strip.show();
         //    colorWipe("0,0,0,0,0,0", "0", "0");
         colorWipe("153,255,255,255,153,255", "0", "0");
         colorWipe("153,255,255,255,153,255", "1", "0");
@@ -979,16 +987,20 @@ void getter()
     }
     else if (condition == "reset")
     {
-        strip.begin();
-        strip.setBrightness(80);
-        strip.show();
+        // strip.begin();
+        // strip.setBrightness(80);
+        // strip.show();
+        FastLED.setBrightness(100);
+        FastLED.show();
         ap_mode_data_reciver(true);
     }
     else
     {
-        strip.begin();
-        strip.setBrightness(80);
-        strip.show();
+        // strip.begin();
+        // strip.setBrightness(80);
+        // strip.show();
+        FastLED.setBrightness(100);
+        FastLED.show();
         ap_mode_data_reciver(false);
     }
 }
@@ -1004,7 +1016,7 @@ void signup_key()
     httpResponseCode = https.POST("{\"chip_id\":\"" + String(ESP.getChipId()) + "\" ,\"flash_id\":\"" + String(ESP.getFlashChipId()) + "\",\"k_type\":\"" + k_type + "\",\"mac\":\"" + wifi_mac + "\" ,\"code\":\"" + code + "\"}");
     if (httpResponseCode == 201)
     {
-        run_signup = false;
+
         const String &payload = https.getString();
         JSONVar myObject = JSON.parse(payload);
 
@@ -1012,6 +1024,7 @@ void signup_key()
         topic.replace("\"", "");
         pass = JSON.stringify(myObject["p"]);
         pass.replace("\"", "");
+        run_signup = false;
     }
 
     signup_status = httpResponseCode;
@@ -1019,6 +1032,7 @@ void signup_key()
 }
 void setup()
 {
+    FastLED.addLeds<WS2812B, D8, RGB>(leds, LED_COUNT).setCorrection(TypicalLEDStrip);
     user.replace(":", "");
     snumber.replace(":", "");
     WiFi.softAPConfig(local_IP, gateway, subnet);
@@ -1043,18 +1057,22 @@ void loop()
 {
     reset_data();
 
-    if (WiFi.status() == WL_CONNECTED) {
-      if (run_mqtt_connection)
-        MQTT_Initialize();
-      MQTT_LOOP();
-    }
+    // if (WiFi.status() == WL_CONNECTED)
+    // {
+    //     if (run_mqtt_connection)
+    //         MQTT_Initialize();
+    //     MQTT_LOOP();
+    // }
 
     if (condition != "nor")
     {
+        
         if (millis() - pixelPrevious >= pixelInterval)
-        { //  Check for expired time
+        {
+            static uint8_t startIndex = 0;
+            startIndex = startIndex + 1; /* motion speed */
+            FillLEDsFromPaletteColors(startIndex);
             pixelPrevious = millis();
-            rainbow(20);
         }
 
         Key_Setup();
@@ -1076,7 +1094,10 @@ void loop()
 
         if ((millis() - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
         {
-            wifilist = WifiScan();
+            // scanResult = WiFi.scanNetworks(/*async=*/true, /*hidden=*/true);
+            WiFi.scanNetworksAsync(WifiScan);
+
+            // scanNetworksAsync
             lastTime = millis();
         }
 
@@ -1085,7 +1106,7 @@ void loop()
     }
     else
     {
-        reset_data();
+        // reset_data();
         if (WiFi.status() == WL_CONNECTED)
         {
             update_firmware();

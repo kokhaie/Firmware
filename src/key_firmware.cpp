@@ -62,6 +62,7 @@ int post1 = LOW;
 int post2 = LOW;
 int post3 = LOW;
 int scanResult;
+String signup_response;
 String firmware = "1.0.0";
 String k_type = "s3";
 String wifi_mac = WiFi.macAddress();
@@ -86,7 +87,7 @@ String wipass;
 String ap_ssid = "OxxaProduct";
 String ap_password = "123456789";
 String update_url = "";
-int pixelInterval = 10;           // Pixel Interval (ms)
+int pixelInterval = 15;           // Pixel Interval (ms)
 int pixelCycle = 0;               // Pattern Pixel Cycle
 uint16_t pixelNumber = LED_COUNT; // Total Number of Pixels
 unsigned long pixelPrevious = 0;  // Previous Pixel Millis
@@ -366,7 +367,7 @@ void ap_mode_data_reciver(bool resetwifi)
 
                                      else
                                      {
-                                         request->send(200, "application/json", "{\"data\":\"" + String(signup_status) + "\"}");
+                                         request->send(200, "application/json", "{\"data\":\"" + String(signup_response) + "\",\"code\":\"" + String(signup_status) + "\"}");
 
                                          if (signup_status == 201)
                                          {
@@ -549,7 +550,7 @@ void reset_data()
                 FastLED.clear();
                 FastLED.show();
                 delay(500);
-                ESP.reset();
+                ESP.restart();
             }
         }
 
@@ -916,7 +917,7 @@ void update_firmware()
         {
             Serial.print("Oo");
         }
-        https.begin(client, serverName + "signup/");
+        // https.begin(client, serverName + "signup/");
 
         WiFiClientSecure update_client;
         update_client.setInsecure();
@@ -947,7 +948,7 @@ void save_reset_EEROM()
     // int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
     int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, winame);
     writeStringToEEPROM(str4AddrOffset, wipass);
-    // ESP.restart();
+    ESP.restart();
 }
 void getter()
 
@@ -1026,6 +1027,7 @@ void signup_key()
         pass.replace("\"", "");
         run_signup = false;
     }
+        signup_response = https.getString();
 
     signup_status = httpResponseCode;
     https.end();
@@ -1055,7 +1057,7 @@ void setup()
 }
 void loop()
 {
-    reset_data();
+    // reset_data();
 
     // if (WiFi.status() == WL_CONNECTED)
     // {
@@ -1106,7 +1108,7 @@ void loop()
     }
     else
     {
-        // reset_data();
+        reset_data();
         if (WiFi.status() == WL_CONNECTED)
         {
             update_firmware();

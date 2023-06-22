@@ -275,8 +275,6 @@ void WifiScan(int n)
 
         // yield();
     }
-    delay(0);
-    WiFi.scanDelete();
     list = "[" + list + "]";
     wifilist = list;
 }
@@ -355,7 +353,7 @@ void updating_firmware_led(String state)
 void ap_mode_data_reciver(bool resetwifi)
 {
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(ap_ssid, ap_password, 1);
+    WiFi.softAP(ap_ssid, ap_password);
     if (resetwifi == false)
 
         server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message, size_t len, size_t index, size_t total)
@@ -386,7 +384,7 @@ void ap_mode_data_reciver(bool resetwifi)
 
                                      else
                                      {
-                                         request->send(200, "application/json", "{\"data\":\"" + String(signup_response) + "\",\"code\":\"" + String(signup_status) + "\"}");
+                                         request->send(200, "application/json", "{\"k\":\"" + String(signup_status) + "\"}");
 
                                          if (signup_status == 201)
                                          
@@ -412,13 +410,8 @@ void ap_mode_data_reciver(bool resetwifi)
                                          code.replace("\"", "");
                                          if (winame != "null" && wipass != "null" && code != "null")
                                          {
-                                             //            run_signup = false;
-
                                              ConnectToWifi = true;
-                                             // String mac = WiFi.macAddress();
-                                             // mac.replace(":", "");
                                              request->send(200, "application/json", "{\"data\":\"ok\"}");
-                                             // request->send(200, "application/json", "{\"c\":\"" + String(ESP.getChipId()) + "\",\"d\":\"" + String(ESP.getFlashChipId()) + "\",\"e\":\"" + mac + "\",\"f\":\"" + k_type + "\"}");
                                          }
 
                                          else
@@ -903,10 +896,10 @@ void getter()
     {
         WiFi.mode(WIFI_STA);
         WiFi.begin(winame, wipass);
-        while (WiFi.status() != WL_CONNECTED)
-        {
-            delay(500);
-        }
+        // while (WiFi.status() != WL_CONNECTED)
+        // {
+        //     delay(500);
+        // }
         brightness_level = brightness;
         FastLED.setBrightness(brightness_level.toInt());
         FastLED.show();
@@ -1010,16 +1003,16 @@ void loop()
             // startIndex = startIndex + 1; /* motion speed */
 
             // FillLEDsFromPaletteColors(startIndex);
-            for (int j = 0; j < 256; j++)
-            {
-                for (int i = 0; i < LED_COUNT; i++)
-                {
-                    leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
-                }
+            // for (int j = 0; j < 256; j++)
+            // {
+            //     for (int i = 0; i < LED_COUNT; i++)
+            //     {
+            //         leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
+            //     }
 
-                FastLED.show();
-                yield();
-            }
+            //     FastLED.show();
+            //     // yield();
+            // }
             pixelPrevious = millis();
         }
 
@@ -1032,11 +1025,18 @@ void loop()
         if (ConnectToWifi)
         {
 
-            WiFi.disconnect();
+            // WiFi.disconnect();
             WiFi.begin(winame, wipass);
+            esp_yield();
+            WiFi.setAutoReconnect(true);
             ConnectToWifi = false;
-            if (signup_status != 201)
+            if (signup_status == 201 || signup_status == 400 || signup_status == 403)
+                run_signup = false;
+            else
+            {
+
                 run_signup = true;
+            }
         }
 
         if ((current_millis - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)

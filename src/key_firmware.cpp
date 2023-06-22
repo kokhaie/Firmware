@@ -87,7 +87,9 @@ String wipass;
 String ap_ssid = "OxxaProduct";
 String ap_password = "123456789";
 String update_url = "";
-int pixelInterval = 15;           // Pixel Interval (ms)
+unsigned long pixelInterval = 100; // Pixel Interval (ms)
+unsigned long current_millis = 0;  // Pixel Interval (ms)
+
 int pixelCycle = 0;               // Pattern Pixel Cycle
 uint16_t pixelNumber = LED_COUNT; // Total Number of Pixels
 unsigned long pixelPrevious = 0;  // Previous Pixel Millis
@@ -100,7 +102,6 @@ WebSocketsClient websocketclient;
 MQTTPubSubClient mqtt;
 CRGB leds[LED_COUNT];
 CRGBPalette16 currentPalette;
-
 WiFiClientSecure client;
 int readStringFromEEPROM(int addrOffset, String *strToRead)
 {
@@ -138,7 +139,7 @@ void colorWipe(String color, String led_num, String k)
     String G_off = "";
     String B_off = "";
     String Turn = "R";
-    for (int i = 0; i < color.length(); i++)
+    for (unsigned int i = 0; i < color.length(); i++)
     {
         if (color[i] != ',')
         {
@@ -208,7 +209,29 @@ void colorWipe(String color, String led_num, String k)
         FastLED.show();
     }
 }
-
+CRGB Scroll(int pos)
+{
+    CRGB color(0, 0, 0);
+    if (pos < 85)
+    {
+        color.g = 0;
+        color.r = ((float)pos / 85.0f) * 255.0f;
+        color.b = 255 - color.r;
+    }
+    else if (pos < 170)
+    {
+        color.g = ((float)(pos - 85) / 85.0f) * 255.0f;
+        color.r = 255 - color.g;
+        color.b = 0;
+    }
+    else if (pos < 256)
+    {
+        color.b = ((float)(pos - 170) / 85.0f) * 255.0f;
+        color.g = 255 - color.b;
+        color.r = 1;
+    }
+    return color;
+}
 void FillLEDsFromPaletteColors(uint8_t colorIndex)
 {
     uint8_t brightness = 255;
@@ -235,31 +258,27 @@ void WifiScan(int n)
 
     // if (n >= 0)
     // {
-        for (int8_t i = 0; i < n; i++)
+    for (int8_t i = 0; i < n; i++)
+    {
+        ssid = WiFi.SSID(i);
+        encryptionType = WiFi.encryptionType(i);
+        rssi = WiFi.RSSI(i);
+        hidden = WiFi.isHidden(i);
+        w_channel = WiFi.channel(i);
+        bssid = WiFi.BSSIDstr(i);
+        if (i != 0)
         {
-            ssid = WiFi.SSID(i);
-            encryptionType = WiFi.encryptionType(i);
-            rssi = WiFi.RSSI(i);
-            hidden = WiFi.isHidden(i);
-            w_channel = WiFi.channel(i);
-            bssid = WiFi.BSSIDstr(i);
-            if (i != 0)
-            {
-                list += ",";
-            }
-
-            list += "{\"ssid\":\"" + ssid + "\",\"encryptionType\":\"" + encryptionType + "\",\"rssi\":\"" + rssi + "\",\"hidden\":\"" + hidden + "\",\"w_channel\":\"" + w_channel + "\",\"bssid\":\"" + bssid + "\"}";
-            // delay(0);
+            list += ",";
         }
-        list = "[" + list + "]";
-        wifilist = list;
-    // }
-    // else
-    // {
-    //     return "-1";
-    // }
 
-    // delay(5000);
+        list += "{\"ssid\":\"" + ssid + "\",\"encryptionType\":\"" + encryptionType + "\",\"rssi\":\"" + rssi + "\",\"hidden\":\"" + hidden + "\",\"w_channel\":\"" + w_channel + "\",\"bssid\":\"" + bssid + "\"}";
+
+        // yield();
+    }
+    delay(0);
+    WiFi.scanDelete();
+    list = "[" + list + "]";
+    wifilist = list;
 }
 
 void stript_brightness(int num)
@@ -291,7 +310,7 @@ void updating_firmware_led(String state)
     //    strip.clear();
     if (state == "update")
     {
-        for (int i = 0; i <= LED_COUNT; i++)
+        for (int i = 0; i < LED_COUNT; i++)
         {
             if (i == CurrentRGB)
                 leds[i].setRGB(66, 255, 160);
@@ -312,10 +331,9 @@ void updating_firmware_led(String state)
 
         CurrentRGB = 0;
 
-        for (int i = 0; i <= LED_COUNT; i++)
+        for (int i = 0; i < LED_COUNT; i++)
             leds[i].setRGB(255, 255, 0);
-        // strip.setPixelColor(i, strip.Color(255, 255, 0));
-        // strip.show();
+
         FastLED.show();
         delay(2000);
     }
@@ -324,7 +342,7 @@ void updating_firmware_led(String state)
     {
         CurrentRGB = 0;
 
-        for (int i = 0; i <= LED_COUNT; i++)
+        for (int i = 0; i < LED_COUNT; i++)
             // strip.setPixelColor(i, strip.Color(204, 0, 204));
             leds[i].setRGB(204, 0, 204);
         // strip.show();
@@ -334,17 +352,18 @@ void updating_firmware_led(String state)
         //    exit
     }
 }
-void Key_Setup() {}
 void ap_mode_data_reciver(bool resetwifi)
 {
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(ap_ssid, ap_password, 1);
     if (resetwifi == false)
-    {
+
         server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message, size_t len, size_t index, size_t total)
                              {
-                                 if (request->url() == "/getwifiscan/")
+          if (request->url() == "/getwifiscan/")
                                  {
+                                     if (WiFi.status() == WL_CONNECTED)
+                                         WiFi.disconnect();
                                      if (wifilist == "-1")
                                          request->send(503, "application/json", "{\"data\":\"error happened while searching wifi\"}");
 
@@ -361,27 +380,20 @@ void ap_mode_data_reciver(bool resetwifi)
                                  {
 
                                      if (WiFi.status() != WL_CONNECTED)
-                                     {
+                                     
                                          request->send(400, "application/json", "{\"data\":\"can not connect to wifi\"}");
-                                     }
+                                     
 
                                      else
                                      {
                                          request->send(200, "application/json", "{\"data\":\"" + String(signup_response) + "\",\"code\":\"" + String(signup_status) + "\"}");
 
                                          if (signup_status == 201)
-                                         {
+                                         
                                              save_reset = true;
-                                         }
-                                         //    run_signup = true;
+                                         
                                      }
                                  }
-                                 // if (request->url() == "/signupstatus/") {
-                                 //    if (mqtt.isConnected())
-                                 //      request->send(200, "application/json", "{\"data\":\"ok\"}");
-                                 //    else
-                                 //      request->send(400, "application/json", "{\"data\":\"can not connect to mqtt broker\"}");
-                                 //  }
                                  if (request->url() == "/getdata/")
                                  {
                                      if (!index)
@@ -414,37 +426,8 @@ void ap_mode_data_reciver(bool resetwifi)
                                              request->send(400, "application/json", "{\"data\":\"wrong data\"}");
                                          }
                                      }
-                                 }
-                                 //   if (request->url() == "/getmqtt/")
-                                 //   {
-                                 //     if (!index)
-                                 //     {
-                                 //       String data;
-                                 //       for (size_t i = 0; i < len; i++)
-                                 //       {
-                                 //         data += (char)message[i];
-                                 //       }
-                                 //       JSONVar myObject = JSON.parse(data);
-                                 //       topic = JSON.stringify(myObject["p"]);
-                                 //       topic.replace("\"", "");
-                                 //       pass = JSON.stringify(myObject["t"]);
-                                 //       pass.replace("\"", "");
+                                 } });
 
-                                 //       if (topic != "null" && pass != "null")
-                                 //       {
-                                 //         //            run_signup = false;
-                                 //         // MQTT_Initialize();
-                                 //         save_reset = true;
-
-                                 //         request->send(200, "application/json", "{\"data\":\"ok\"}");
-                                 //       }
-
-                                 //       else
-                                 //         request->send(400, "application/json", "{\"data\":\"wrong data\"}");
-                                 //     }
-                                 //   }
-                             });
-    }
     else
     {
         server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message, size_t len, size_t index, size_t total)
@@ -519,11 +502,6 @@ void reset_data()
 
             reset_pressedTime = millis();
         }
-        // else if (reset_lastState == LOW && reset_currentState == HIGH)
-        // {
-        //         Serial.println("toch3");
-
-        //     reset_releasedTime = millis();
         if (reset_currentState == LOW)
         {
             long pressDuration = millis() - reset_pressedTime;
@@ -545,11 +523,8 @@ void reset_data()
                 int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
                 int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, winame);
                 writeStringToEEPROM(str4AddrOffset, wipass);
-                // strip.clear();
-                // strip.show();
                 FastLED.clear();
                 FastLED.show();
-                delay(500);
                 ESP.restart();
             }
         }
@@ -560,49 +535,7 @@ void reset_data()
         reset_lastState = reset_currentState;
     }
 }
-void webSocketEvent(WStype_t type, uint8_t *payload, size_t length)
-{
-    Serial.println(*payload);
 
-    switch (type)
-    {
-    case WStype_ERROR:
-        Serial.println("[WSc] Disconnected!\n");
-        break;
-    case WStype_DISCONNECTED:
-        Serial.printf("[WSc] Disconnected!\n");
-        break;
-    case WStype_CONNECTED:
-    {
-        Serial.printf("[WSc] Connected to url: %s\n", payload);
-
-        // send message to server when Connected
-        // webSocket.sendTXT("Connected");
-    }
-    break;
-    case WStype_TEXT:
-        Serial.printf("[WSc] get text: %s\n", payload);
-
-        // send message to server
-        // webSocket.sendTXT("message here");
-        break;
-    case WStype_BIN:
-        Serial.printf("[WSc] get binary length: %u\n", length);
-        hexdump(payload, length);
-
-        // send data to server
-        // webSocket.sendBIN(payload, length);
-        break;
-    case WStype_PING:
-        // pong will be send automatically
-        Serial.printf("[WSc] get ping\n");
-        break;
-    case WStype_PONG:
-        // answer to a ping we send
-        Serial.printf("[WSc] get pong\n");
-        break;
-    }
-}
 void MQTT_Message_Handler(String payload)
 {
     JSONVar myObject = JSON.parse(payload);
@@ -1027,7 +960,7 @@ void signup_key()
         pass.replace("\"", "");
         run_signup = false;
     }
-        signup_response = https.getString();
+    signup_response = https.getString();
 
     signup_status = httpResponseCode;
     https.end();
@@ -1035,6 +968,7 @@ void signup_key()
 void setup()
 {
     FastLED.addLeds<WS2812B, D8, RGB>(leds, LED_COUNT).setCorrection(TypicalLEDStrip);
+    // FastLED.setMaxRefreshRate(10);
     user.replace(":", "");
     snumber.replace(":", "");
     WiFi.softAPConfig(local_IP, gateway, subnet);
@@ -1057,6 +991,8 @@ void setup()
 }
 void loop()
 {
+    current_millis = millis();
+
     // reset_data();
 
     // if (WiFi.status() == WL_CONNECTED)
@@ -1068,16 +1004,25 @@ void loop()
 
     if (condition != "nor")
     {
-        
-        if (millis() - pixelPrevious >= pixelInterval)
+        //     static uint8_t startIndex = 0;
+        if (current_millis - pixelPrevious > pixelInterval)
         {
-            static uint8_t startIndex = 0;
-            startIndex = startIndex + 1; /* motion speed */
-            FillLEDsFromPaletteColors(startIndex);
+            // startIndex = startIndex + 1; /* motion speed */
+
+            // FillLEDsFromPaletteColors(startIndex);
+            for (int j = 0; j < 256; j++)
+            {
+                for (int i = 0; i < LED_COUNT; i++)
+                {
+                    leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
+                }
+
+                FastLED.show();
+                yield();
+            }
             pixelPrevious = millis();
         }
 
-        Key_Setup();
         if (WiFi.status() == WL_CONNECTED && run_signup && (millis() - lastTime) > 5000)
         {
             signup_key();
@@ -1094,13 +1039,13 @@ void loop()
                 run_signup = true;
         }
 
-        if ((millis() - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
+        if ((current_millis - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
         {
-            // scanResult = WiFi.scanNetworks(/*async=*/true, /*hidden=*/true);
-            WiFi.scanNetworksAsync(WifiScan);
-
-            // scanNetworksAsync
             lastTime = millis();
+            // for (int i = 0; i < LED_COUNT; i++)
+            //     leds[i]=CRGB::Black;
+            // FastLED.show();
+            WiFi.scanNetworksAsync(WifiScan);
         }
 
         if (save_reset)
@@ -1185,7 +1130,7 @@ void loop()
             lastState3 = currentState3;
         }
 
-        if ((millis() - timea) > 2000 && client.status() == CLOSED)
+        if ((current_millis - timea) > 2000 && client.status() == CLOSED)
         {
             // https.begin(client, "https://emox.oxxa.ir/");
             // int http_code = https.GET();

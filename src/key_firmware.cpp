@@ -78,7 +78,7 @@ String color3 = "153,255,255,255,153,255";
 String lock = "0";
 String mqtt_request = "";
 String brightness = "50";
-String brightness_level = "50";
+String brightness_level = "100";
 String wifilist = "";
 String condition;
 String winame;
@@ -411,7 +411,7 @@ void ap_mode_data_reciver(bool resetwifi)
                                          if (winame != "null" && wipass != "null" && code != "null")
                                          {
                                              ConnectToWifi = true;
-                                             request->send(200, "application/json", "{\"data\":\"ok\"}");
+                                             request->send(200, "application/json", "{\"data\":\"" + k_type + "\"}");
                                          }
 
                                          else
@@ -943,7 +943,6 @@ void signup_key()
     httpResponseCode = https.POST("{\"chip_id\":\"" + String(ESP.getChipId()) + "\" ,\"flash_id\":\"" + String(ESP.getFlashChipId()) + "\",\"k_type\":\"" + k_type + "\",\"mac\":\"" + wifi_mac + "\" ,\"code\":\"" + code + "\"}");
     if (httpResponseCode == 201)
     {
-
         const String &payload = https.getString();
         JSONVar myObject = JSON.parse(payload);
 
@@ -997,22 +996,24 @@ void loop()
 
     if (condition != "nor")
     {
-        //     static uint8_t startIndex = 0;
+        // static uint8_t startIndex = 0;
         if (current_millis - pixelPrevious > pixelInterval)
         {
-            // startIndex = startIndex + 1; /* motion speed */
+            // startIndex. = startIndex + 1; /* motion speed */
 
             // FillLEDsFromPaletteColors(startIndex);
-            // for (int j = 0; j < 256; j++)
-            // {
-            //     for (int i = 0; i < LED_COUNT; i++)
-            //     {
-            //         leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
-            //     }
+            for (int j = 0; j < 256; j++)
+            {
+                for (int i = 0; i < LED_COUNT; i++)
+                {
+                    leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
+                }
 
-            //     FastLED.show();
-            //     // yield();
-            // }
+                FastLED.show();
+                // FastLED.delay(10);
+                yield();
+                // esp_yield();
+            }
             pixelPrevious = millis();
         }
 
@@ -1028,7 +1029,6 @@ void loop()
             // WiFi.disconnect();
             WiFi.begin(winame, wipass);
             esp_yield();
-            WiFi.setAutoReconnect(true);
             ConnectToWifi = false;
             if (signup_status == 201 || signup_status == 400 || signup_status == 403)
                 run_signup = false;

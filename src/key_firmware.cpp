@@ -198,13 +198,13 @@ void colorWipe(String color, String led_num, String k)
         if (k == "1")
         {
             // strip.setPixelColor(led_num.toInt(), strip.Color(R.toInt(), G.toInt(), B.toInt()));
-            leds[led_num.toInt()] = CRGB(R.toInt(), G.toInt(), B.toInt());
+            leds[led_num.toInt()].setRGB(R.toInt(), G.toInt(), B.toInt());
             FastLED.show();
         }
         else
         {
             // strip.setPixelColor(led_num.toInt(), strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
-            leds[led_num.toInt()] = CRGB(R_off.toInt(), G_off.toInt(), B_off.toInt());
+            leds[led_num.toInt()].setRGB(R_off.toInt(), G_off.toInt(), B_off.toInt());
             FastLED.show();
         }
     }
@@ -983,7 +983,7 @@ void signup_key()
 }
 void setup()
 {
-    FastLED.addLeds<WS2812B, D8, RGB>(leds, LED_COUNT).setCorrection(TypicalLEDStrip);
+    FastLED.addLeds<WS2812B, D8, GRB>(leds, LED_COUNT);
     // FastLED.setMaxRefreshRate(10);
     user.replace(":", "");
     snumber.replace(":", "");

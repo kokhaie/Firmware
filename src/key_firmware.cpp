@@ -12,7 +12,7 @@
 #define LED_COUNT 3
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
-unsigned long timerDelaypost = 5000;
+unsigned long timerDelaypost = 2000;
 unsigned long reset_pressedTime = 0;
 unsigned long reset_releasedTime = 0;
 unsigned long reset_last_time = 0;
@@ -58,9 +58,6 @@ int ledstate1 = LOW;
 int ledstate2 = LOW;
 int ledstate3 = LOW;
 int post = LOW;
-int post1 = LOW;
-int post2 = LOW;
-int post3 = LOW;
 int scanResult;
 String signup_response;
 String firmware = "1.0.0";
@@ -580,51 +577,38 @@ void MQTT_Message_Handler(String payload)
     if (child_lock != "null")
         lock = child_lock;
 
-    //    strip.clear();
-    //    colorWipe(k1_color, "1" , k1);
-    //    colorWipe(k2_color, "2" , k2);
-    //    colorWipe(k3_color, "3" , k3);
-
     if (k1_color != "null" && color1 != k1_color)
     {
         color1 = k1_color;
         update_leds();
-        // colorWipe(color1, "0", String(int(ledstate1)));
     }
     if (k2_color != "null" && color2 != k2_color)
     {
         color2 = k2_color;
         update_leds();
-
-        // colorWipe(color2, "1", String(int(ledstate2)));
     }
     if (k3_color != "null" && color3 != k3_color)
     {
         color3 = k3_color;
-
         update_leds();
-        // colorWipe(color3, "2", String(int(ledstate3)));
     }
 
     if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW))
     {
-        digitalWrite(led1, k1.toInt());
         ledstate1 = k1.toInt();
-        // colorWipe(color1, "0", k1);
+        digitalWrite(led1, ledstate1);
         update_leds();
     }
     if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW))
     {
-        digitalWrite(led2, k2.toInt());
         ledstate2 = k2.toInt();
-        // colorWipe(color2, "1", k2);
+        digitalWrite(led2, ledstate2);
         update_leds();
     }
     if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW))
     {
-        digitalWrite(led3, k3.toInt());
         ledstate3 = k3.toInt();
-        // colorWipe(color3, "2", k3);
+        digitalWrite(led3, ledstate3);
         update_leds();
     }
     if (brightness1 != "null" && brightness != brightness1)
@@ -633,14 +617,13 @@ void MQTT_Message_Handler(String payload)
         stript_brightness(brightness.toInt());
     }
 }
-void MQTT_Message_Publisher(String k1, String k2, String k3)
+void MQTT_Message_Publisher()
 {
-    //  if (post == HIGH && (millis() - lastTimePost) > timerDelaypost && mqtt.isConnected())
 
-    if (post == HIGH && mqtt.isConnected())
+    if (post == HIGH && websocketclient.isConnected() && !is_checking_internet_connection && is_internet_available)
     {
-        //  bool publish(const String& topic, const String& payload, const bool retained = false, int qos = 0)
-        mqtt.publish(topic, "{\"k1\":\"" + k1 + "\",\"k2\":\"" + k2 + "\",\"k3\":\"" + k3 + "\"}");
+        if (mqtt.isConnected())
+            mqtt.publish(topic, "{\"k1\":\"" + String(ledstate1) + "\",\"k2\":\"" + String(ledstate2) + "\",\"k3\":\"" + String(ledstate3) + "\"}");
         post = LOW;
     }
     else
@@ -651,12 +634,17 @@ void MQTT_Message_Publisher(String k1, String k2, String k3)
 void MQTT_Subscriber()
 {
     // bool subscribe(const String& topic, const uint8_t qos, const topic_callback_t& cb) {
-    if (mqtt.isConnected())
+    if (websocketclient.isConnected() && !is_checking_internet_connection && is_internet_available)
     {
 
-        mqtt.subscribe(topic, [](const String &payload, const size_t size)
-                       { MQTT_Message_Handler(payload); });
-        subscribed = true;
+        if (mqtt.isConnected())
+        {
+            
+
+            mqtt.subscribe(topic, [](const String &payload, const size_t size)
+                           { MQTT_Message_Handler(payload); });
+            subscribed = true;
+        }
     }
 }
 void Check_Internet()
@@ -688,33 +676,6 @@ void MQTT_Initialize()
 {
     if (WiFi.status() == WL_CONNECTED)
     {
-        // https.begin(client, "https://emox.oxxa.ir/");
-        // int http_code = https.GET();
-        // Serial.println(http_code);
-        // https.end();
-        // client.stopAll();
-
-        // switch (client.status())
-        // {
-        // case CLOSED:
-        //     Serial.println("http_code_status: CLOSED");
-        //     break;
-        // case CLOSING:
-        //     Serial.println("http_code_status: CLOSING");
-        //     break;
-        // case LISTEN:
-        //     Serial.println("http_code_status: LISTEN");
-        //     break;
-        // case CLOSE_WAIT:
-        //     Serial.println("http_code_status: CLOSE_WAIT ");
-        //     break;
-        // case ESTABLISHED:
-        //     Serial.println("http_code_status: ESTABLISHED");
-        //     break;
-        // case TIME_WAIT:
-        //     Serial.println("http_code_status: TIME_WAIT");
-        //     break;
-        // }
 
         // if (http_code == 404 && client.status() == CLOSED)
         // {
@@ -752,34 +713,6 @@ void MQTT_LOOP()
                 Check_Internet();
             }
         }
-
-        // if (WiFi.status() == WL_CONNECTED && (millis() - reconnect_websocket) > 10000)
-        // {
-        //     is_checked_internet_connection = false;
-        //     is_internet_available = false;
-        //     // WiFiClient clienta;
-        //     // HTTPClient httpa;
-        //     // httpa.begin(clienta, "http://emox.oxxa.ir/");
-        //     // int http_code = https.GET();
-        //     // httpa.end();
-
-        //     if (404 == 404)
-        //     {
-        //         Serial.println("reconnecting websocket...");
-
-        //         // mqtt.disconnect();
-        //         // websocketclient.disconnect();
-        //         // mqtt.disconnect();
-        //         // mqtt.setTimeout(0);
-        //         // websocketclient.setReconnectInterval(1000);
-        //         // websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt"); // "mqtt" is required
-        //         // mqtt.begin(websocketclient);
-        //         // mqtt.connect(client_id, user, pass);
-        // reconnect_websocket = millis();
-        //     }
-        //     else
-        //         Serial.println("internet problems");
-        // }
     }
     else
     {
@@ -1082,7 +1015,7 @@ void loop()
         {
             update_firmware();
             MQTT_LOOP();
-            MQTT_Message_Publisher(String(post1), String(post2), String(post3));
+            MQTT_Message_Publisher();
         }
 
         if (lock == "0")
@@ -1095,19 +1028,15 @@ void loop()
             {
                 if (ledstate1 == LOW)
                 {
-                    // colorWipe(color1, "0", "1");
                     digitalWrite(led1, HIGH);
                     ledstate1 = HIGH;
-                    post1 = HIGH;
                     update_leds();
                 }
                 else
                 {
-                    // colorWipe(color1, "0", "0");
 
                     digitalWrite(led1, LOW);
                     ledstate1 = LOW;
-                    post1 = LOW;
                     update_leds();
                 }
                 post = HIGH;
@@ -1117,18 +1046,14 @@ void loop()
             {
                 if (ledstate2 == LOW)
                 {
-                    // colorWipe(color2, "1", "1");
                     digitalWrite(led2, HIGH);
                     ledstate2 = HIGH;
-                    post2 = HIGH;
                     update_leds();
                 }
                 else
                 {
-                    // colorWipe(color2, "1", "0");
                     digitalWrite(led2, LOW);
                     ledstate2 = LOW;
-                    post2 = LOW;
                     update_leds();
                 }
                 post = HIGH;
@@ -1138,18 +1063,14 @@ void loop()
             {
                 if (ledstate3 == LOW)
                 {
-                    // colorWipe(color3, "2", "1");
                     digitalWrite(led3, HIGH);
                     ledstate3 = HIGH;
-                    post3 = HIGH;
                     update_leds();
                 }
                 else
                 {
-                    // colorWipe(color3, "2", "0");
                     digitalWrite(led3, LOW);
                     ledstate3 = LOW;
-                    post3 = LOW;
                     update_leds();
                 }
                 post = HIGH;

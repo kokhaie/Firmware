@@ -130,8 +130,8 @@ int writeStringToEEPROM(int addrOffset, const String &strToWrite)
 
 void colorWipe(String color, String led_num, String k)
 {
-    leds[0] = CRGB::Red;
-    leds[0].addToRGB(20);
+    // leds[0] = CRGB::Red;
+    // leds[0].addToRGB(20);
     String R = "";
     String G = "";
     String B = "";
@@ -198,15 +198,37 @@ void colorWipe(String color, String led_num, String k)
         if (k == "1")
         {
             // strip.setPixelColor(led_num.toInt(), strip.Color(R.toInt(), G.toInt(), B.toInt()));
-            leds[led_num.toInt()].setRGB(R.toInt(), G.toInt(), B.toInt());
+            leds[led_num.toInt()] = CRGB(R.toInt(), G.toInt(), B.toInt());
+            FastLED.show();
         }
         else
         {
             // strip.setPixelColor(led_num.toInt(), strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
-            leds[led_num.toInt()].setRGB(R_off.toInt(), G_off.toInt(), B_off.toInt());
+            leds[led_num.toInt()] = CRGB(R_off.toInt(), G_off.toInt(), B_off.toInt());
+            FastLED.show();
         }
-        // strip.show();
-        FastLED.show();
+    }
+}
+void update_leds()
+{
+    switch (LED_COUNT)
+    {
+
+    case 1:
+        colorWipe(color2, "1", String(ledstate2));
+        break;
+
+    case 2:
+        colorWipe(color1, "0", String(ledstate1));
+        colorWipe(color3, "2", String(ledstate3));
+
+        break;
+
+    case 3:
+        colorWipe(color1, "0", String(ledstate1));
+        colorWipe(color2, "1", String(ledstate2));
+        colorWipe(color3, "2", String(ledstate3));
+        break;
     }
 }
 CRGB Scroll(int pos)
@@ -288,20 +310,12 @@ void stript_brightness(int num)
     // EEPROM.commit();
     brightness = num;
     for (int i = 0; i < LED_COUNT; i++)
-        leds[i].maximizeBrightness(num);
-
-    // int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
-    // int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
-    // int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
-    // int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, brightness);
-    // int str5AddrOffset = writeStringToEEPROM(str4AddrOffset, winame);
-    // writeStringToEEPROM(str5AddrOffset, wipass);
-    // strip.clear();
-    // FastLED.clear();
-    FastLED.show();
-    // strip.show();
-    // delay(500);
-    // ESP.reset();
+    {
+        // leds[i].maximizeBrightness(num);
+        FastLED.setBrightness(num);
+        FastLED.show();
+        update_leds();
+    }
 }
 void updating_firmware_led(String state)
 {
@@ -574,36 +588,44 @@ void MQTT_Message_Handler(String payload)
     if (k1_color != "null" && color1 != k1_color)
     {
         color1 = k1_color;
-        colorWipe(color1, "0", String(int(ledstate1)));
+        update_leds();
+        // colorWipe(color1, "0", String(int(ledstate1)));
     }
     if (k2_color != "null" && color2 != k2_color)
     {
         color2 = k2_color;
-        colorWipe(color2, "1", String(int(ledstate2)));
+        update_leds();
+
+        // colorWipe(color2, "1", String(int(ledstate2)));
     }
     if (k3_color != "null" && color3 != k3_color)
     {
         color3 = k3_color;
-        colorWipe(color3, "2", String(int(ledstate3)));
+
+        update_leds();
+        // colorWipe(color3, "2", String(int(ledstate3)));
     }
 
     if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW))
     {
         digitalWrite(led1, k1.toInt());
         ledstate1 = k1.toInt();
-        colorWipe(color1, "0", k1);
+        // colorWipe(color1, "0", k1);
+        update_leds();
     }
     if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW))
     {
         digitalWrite(led2, k2.toInt());
         ledstate2 = k2.toInt();
-        colorWipe(color2, "1", k2);
+        // colorWipe(color2, "1", k2);
+        update_leds();
     }
     if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW))
     {
         digitalWrite(led3, k3.toInt());
         ledstate3 = k3.toInt();
-        colorWipe(color3, "2", k3);
+        // colorWipe(color3, "2", k3);
+        update_leds();
     }
     if (brightness1 != "null" && brightness != brightness1)
     {
@@ -907,9 +929,11 @@ void getter()
         // strip.setBrightness(brightness_level.toInt());
         // strip.show();
         //    colorWipe("0,0,0,0,0,0", "0", "0");
-        colorWipe("153,255,255,255,153,255", "0", "0");
-        colorWipe("153,255,255,255,153,255", "1", "0");
-        colorWipe("153,255,255,255,153,255", "2", "0");
+        update_leds();
+
+        // colorWipe("153,255,255,255,153,255", "0", "0");
+        // colorWipe("153,255,255,255,153,255", "1", "0");
+        // colorWipe("153,255,255,255,153,255", "2", "0");
         MQTT_Initialize();
     }
     else if (condition == "reset")
@@ -975,7 +999,7 @@ void setup()
     Serial.begin(115200);
     // Serial.setDebugOutput(true);
     client.setInsecure();
-    client.setNoDelay(true);
+    // client.setNoDelay(true);
 
     // client.setInsecure();
 
@@ -1071,18 +1095,20 @@ void loop()
             {
                 if (ledstate1 == LOW)
                 {
-                    colorWipe(color1, "0", "1");
+                    // colorWipe(color1, "0", "1");
                     digitalWrite(led1, HIGH);
                     ledstate1 = HIGH;
                     post1 = HIGH;
+                    update_leds();
                 }
                 else
                 {
-                    colorWipe(color1, "0", "0");
+                    // colorWipe(color1, "0", "0");
 
                     digitalWrite(led1, LOW);
                     ledstate1 = LOW;
                     post1 = LOW;
+                    update_leds();
                 }
                 post = HIGH;
                 lastTimePost = millis();
@@ -1091,17 +1117,19 @@ void loop()
             {
                 if (ledstate2 == LOW)
                 {
-                    colorWipe(color2, "1", "1");
+                    // colorWipe(color2, "1", "1");
                     digitalWrite(led2, HIGH);
                     ledstate2 = HIGH;
                     post2 = HIGH;
+                    update_leds();
                 }
                 else
                 {
-                    colorWipe(color2, "1", "0");
+                    // colorWipe(color2, "1", "0");
                     digitalWrite(led2, LOW);
                     ledstate2 = LOW;
                     post2 = LOW;
+                    update_leds();
                 }
                 post = HIGH;
                 lastTimePost = millis();
@@ -1110,17 +1138,19 @@ void loop()
             {
                 if (ledstate3 == LOW)
                 {
-                    colorWipe(color3, "2", "1");
+                    // colorWipe(color3, "2", "1");
                     digitalWrite(led3, HIGH);
                     ledstate3 = HIGH;
                     post3 = HIGH;
+                    update_leds();
                 }
                 else
                 {
-                    colorWipe(color3, "2", "0");
+                    // colorWipe(color3, "2", "0");
                     digitalWrite(led3, LOW);
                     ledstate3 = LOW;
                     post3 = LOW;
+                    update_leds();
                 }
                 post = HIGH;
                 lastTimePost = millis();
@@ -1130,18 +1160,18 @@ void loop()
             lastState3 = currentState3;
         }
 
-        if ((current_millis - timea) > 2000 && client.status() == CLOSED)
-        {
-            // https.begin(client, "https://emox.oxxa.ir/");
-            // int http_code = https.GET();
-            // https.end();
+        // if ((current_millis - timea) > 2000 && client.status() == CLOSED)
+        // {
+        //     // https.begin(client, "https://emox.oxxa.ir/");
+        //     // int http_code = https.GET();
+        //     // https.end();
 
-            // Serial.println(http_code);
+        //     // Serial.println(http_code);
 
-            Serial.println("WIFI CONNECTED: " + String(WiFi.isConnected()));
-            Serial.println("WEBSOCKET CONNECTED: " + String(websocketclient.isConnected()));
-            Serial.println("MQTT CONNECTED: " + String(mqtt.isConnected()));
-            timea = millis();
-        }
+        //     Serial.println("WIFI CONNECTED: " + String(WiFi.isConnected()));
+        //     Serial.println("WEBSOCKET CONNECTED: " + String(websocketclient.isConnected()));
+        //     Serial.println("MQTT CONNECTED: " + String(mqtt.isConnected()));
+        //     timea = millis();
+        // }
     }
 }

@@ -17,6 +17,8 @@ unsigned long reset_pressedTime = 0;
 unsigned long reset_releasedTime = 0;
 unsigned long reset_last_time = 0;
 unsigned long timea = 0;
+unsigned long last_triggered_relay = 0;
+unsigned long relay_trigger_delay = 500;
 unsigned long reconnect_websocket = 0;
 unsigned long reconnect_mqtt = 0;
 const char *PARAM_MESSAGE = "message";
@@ -35,36 +37,40 @@ bool ConnectToWifi = false;
 bool update_os = false;
 bool run_signup = false;
 bool send_ver = false;
-int reset_lastState = LOW;
-int reset_currentState;
+uint8_t reset_lastState = LOW;
+uint8_t reset_currentState;
 int signup_status = -1;
 int eepromOffset = 0;
 int addr = 0;
-int SENSOR_PIN1 = 12;
-int SENSOR_PIN2 = 5;
-int SENSOR_PIN3 = 4;
-int led1 = 16;
-int led2 = 14;
-int led3 = 13;
-int CurrentRGB = 0;
-int reset_led = 14;
-int lastState1 = HIGH;
-int currentState1;
-int lastState2 = HIGH;
-int currentState2;
-int lastState3 = HIGH;
-int currentState3;
-int ledstate1 = LOW;
-int ledstate2 = LOW;
-int ledstate3 = LOW;
-int post = LOW;
+int new_relay3_state = -1;
+int new_relay2_state = -1;
+int new_relay1_state = -1;
+uint8_t SENSOR_PIN1 = 12;
+uint8_t SENSOR_PIN2 = 5;
+uint8_t SENSOR_PIN3 = 4;
+uint8_t relay1 = 16;
+uint8_t relay2 = 14;
+uint8_t relay3 = 13;
+uint8_t rgb_pin = 15;
+uint8_t CurrentRGB = 0;
+uint8_t reset_pin;
+uint8_t lastState1 = HIGH;
+uint8_t currentState1;
+uint8_t lastState2 = HIGH;
+uint8_t currentState2;
+uint8_t lastState3 = HIGH;
+uint8_t currentState3;
+uint8_t ledstate1 = LOW;
+uint8_t ledstate2 = LOW;
+uint8_t ledstate3 = LOW;
+uint8_t post = LOW;
 int scanResult;
 String signup_response;
 String firmware = "1.0.0";
 String k_type = "s3";
 String wifi_mac = WiFi.macAddress();
 String snumber = WiFi.macAddress() + ESP.getChipId() + ESP.getFlashChipId();
-String user = WiFi.macAddress().substring(0, 6) + ESP.getFlashChipId();
+String user = "";
 String client_id = String(ESP.getChipId());
 String topic = "";
 String pass = "";
@@ -495,7 +501,7 @@ void ap_mode_data_reciver(bool resetwifi)
 void reset_data()
 {
 
-    reset_currentState = digitalRead(SENSOR_PIN2);
+    reset_currentState = digitalRead(reset_pin);
 
     if ((millis() + reset_last_time) / 2 < reset_time)
     {
@@ -596,19 +602,19 @@ void MQTT_Message_Handler(String payload)
     if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW))
     {
         ledstate1 = k1.toInt();
-        digitalWrite(led1, ledstate1);
+        new_relay1_state = ledstate1;
         update_leds();
     }
     if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW))
     {
         ledstate2 = k2.toInt();
-        digitalWrite(led2, ledstate2);
+        new_relay2_state = ledstate2;
         update_leds();
     }
     if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW))
     {
         ledstate3 = k3.toInt();
-        digitalWrite(led3, ledstate3);
+        new_relay3_state = ledstate3;
         update_leds();
     }
     if (brightness1 != "null" && brightness != brightness1)
@@ -639,7 +645,6 @@ void MQTT_Subscriber()
 
         if (mqtt.isConnected())
         {
-            
 
             mqtt.subscribe(topic, [](const String &payload, const size_t size)
                            { MQTT_Message_Handler(payload); });
@@ -914,9 +919,90 @@ void signup_key()
     signup_status = httpResponseCode;
     https.end();
 }
+void update_relays()
+{
+    if (new_relay1_state != -1 || new_relay2_state != -1 || new_relay3_state != -1)
+    {
+
+        if (millis() - last_triggered_relay > relay_trigger_delay)
+        {
+            if (k_type == "s3")
+            {
+
+                if (new_relay1_state != -1 && (new_relay1_state == 0 || new_relay1_state == 1))
+                {
+                    digitalWrite(relay1, new_relay1_state);
+                    new_relay1_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+                else if (new_relay2_state != -1 && (new_relay2_state == 0 || new_relay2_state == 1))
+                {
+                    digitalWrite(relay2, new_relay2_state);
+                    new_relay2_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+                else if (new_relay3_state != -1 && (new_relay3_state == 0 || new_relay3_state == 1))
+                {
+                    digitalWrite(relay3, new_relay3_state);
+                    new_relay3_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+            }
+            else if (k_type == "s2")
+            {
+                new_relay2_state != -1;
+                if (new_relay1_state != -1 && new_relay1_state == 0 || new_relay1_state == 1)
+                {
+                    digitalWrite(relay1, new_relay1_state);
+                    new_relay1_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+                else if (new_relay3_state != -1 && new_relay3_state == 0 || new_relay3_state == 1)
+                {
+                    digitalWrite(relay3, new_relay3_state);
+                    new_relay3_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+            }
+            else if (k_type == "s1")
+            {
+                new_relay1_state != -1;
+                new_relay3_state != -1;
+
+                if (new_relay2_state != -1 && new_relay2_state == 0 || new_relay2_state == 1)
+                {
+                    digitalWrite(relay2, new_relay2_state);
+                    new_relay2_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+            }
+        }
+    }
+}
 void setup()
 {
-    FastLED.addLeds<WS2812B, D8, GRB>(leds, LED_COUNT);
+    pinMode(relay1, OUTPUT);
+    pinMode(relay2, OUTPUT);
+    pinMode(relay3, OUTPUT);
+    digitalWrite(relay1, LOW);
+    digitalWrite(relay2, LOW);
+    digitalWrite(relay3, LOW);
+
+    wifi_mac.replace(":", "");
+    user = wifi_mac.substring(0, 5) + ESP.getFlashChipId();
+    FastLED.addLeds<WS2812B, 15, GRB>(leds, LED_COUNT);
     // FastLED.setMaxRefreshRate(10);
     user.replace(":", "");
     snumber.replace(":", "");
@@ -924,11 +1010,15 @@ void setup()
     pinMode(SENSOR_PIN1, INPUT);
     pinMode(SENSOR_PIN2, INPUT);
     pinMode(SENSOR_PIN3, INPUT);
-    pinMode(led1, OUTPUT);
-    pinMode(led2, OUTPUT);
-    pinMode(led3, OUTPUT);
+
     EEPROM.begin(512);
-    reset_led = led2;
+    if (k_type == "s3")
+        reset_pin = SENSOR_PIN2;
+    else if (k_type == "s2")
+        reset_pin = SENSOR_PIN1;
+    else if (k_type == "s1")
+        reset_pin = SENSOR_PIN2;
+
     Serial.begin(115200);
     // Serial.setDebugOutput(true);
     client.setInsecure();
@@ -941,6 +1031,7 @@ void setup()
 void loop()
 {
     current_millis = millis();
+    update_relays();
 
     // reset_data();
 
@@ -1028,14 +1119,14 @@ void loop()
             {
                 if (ledstate1 == LOW)
                 {
-                    digitalWrite(led1, HIGH);
+                    new_relay1_state = HIGH;
                     ledstate1 = HIGH;
                     update_leds();
                 }
                 else
                 {
 
-                    digitalWrite(led1, LOW);
+                    new_relay1_state = LOW;
                     ledstate1 = LOW;
                     update_leds();
                 }
@@ -1046,13 +1137,13 @@ void loop()
             {
                 if (ledstate2 == LOW)
                 {
-                    digitalWrite(led2, HIGH);
+                    new_relay2_state = HIGH;
                     ledstate2 = HIGH;
                     update_leds();
                 }
                 else
                 {
-                    digitalWrite(led2, LOW);
+                    new_relay2_state = LOW;
                     ledstate2 = LOW;
                     update_leds();
                 }
@@ -1063,13 +1154,13 @@ void loop()
             {
                 if (ledstate3 == LOW)
                 {
-                    digitalWrite(led3, HIGH);
+                    new_relay3_state = HIGH;
                     ledstate3 = HIGH;
                     update_leds();
                 }
                 else
                 {
-                    digitalWrite(led3, LOW);
+                    new_relay3_state = LOW;
                     ledstate3 = LOW;
                     update_leds();
                 }

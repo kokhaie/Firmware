@@ -8,6 +8,7 @@
 #include <WiFiClient.h>
 #include <WebSocketsClient.h>
 #include <MQTTPubSubClient.h>
+#define FASTLED_ALLOW_INTERRUPTS 0
 #include <FastLED.h>
 #define LED_COUNT 3
 unsigned long lastTime = 0;
@@ -203,12 +204,14 @@ void colorWipe(String color, String led_num, String k)
             // strip.setPixelColor(led_num.toInt(), strip.Color(R.toInt(), G.toInt(), B.toInt()));
             leds[led_num.toInt()].setRGB(R.toInt(), G.toInt(), B.toInt());
             FastLED.show();
+            // yield();
         }
         else
         {
             // strip.setPixelColor(led_num.toInt(), strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
             leds[led_num.toInt()].setRGB(R_off.toInt(), G_off.toInt(), B_off.toInt());
             FastLED.show();
+            // yield();
         }
     }
 }

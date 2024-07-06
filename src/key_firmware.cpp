@@ -11,6 +11,7 @@
 #define FASTLED_ALLOW_INTERRUPTS 0
 #include <FastLED.h>
 #define LED_COUNT 3
+String k_type = "s1";
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
 unsigned long timerDelaypost = 2000;
@@ -23,7 +24,6 @@ unsigned long relay_trigger_delay = 500;
 unsigned long reconnect_websocket = 0;
 unsigned long reconnect_mqtt = 0;
 const char *PARAM_MESSAGE = "message";
-const int BUTTON_PIN = 7;
 const int LONG_PRESS_TIME = 10000;
 const int reset_time = 180000;
 bool save_reset = false;
@@ -68,7 +68,6 @@ uint8_t post = LOW;
 int scanResult;
 String signup_response;
 String firmware = "1.0.0";
-String k_type = "s3";
 String wifi_mac = WiFi.macAddress();
 String snumber = WiFi.macAddress() + ESP.getChipId() + ESP.getFlashChipId();
 String user = "";

@@ -10,8 +10,8 @@
 #include <MQTTPubSubClient.h>
 #define FASTLED_ALLOW_INTERRUPTS 0
 #include <FastLED.h>
-#define LED_COUNT 3
-String k_type = "s3";
+#define LED_COUNT 1
+String k_type = "s1";
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
 unsigned long timerDelaypost = 2000;
@@ -310,19 +310,19 @@ void test_handler_function()
             {
 
                 k3_led_test_mode_color = "blue";
-                leds[2] = CRGB::Blue;
+                leds[1] = CRGB::Blue;
                 FastLED.show();
             }
             else if (k3_led_test_mode_color == "blue")
             {
                 k3_led_test_mode_color = "green";
-                leds[2] = CRGB::Green;
+                leds[1] = CRGB::Green;
                 FastLED.show();
             }
             else if (k3_led_test_mode_color == "green")
             {
                 k3_led_test_mode_color = "red";
-                leds[2] = CRGB::Red;
+                leds[1] = CRGB::Red;
                 FastLED.show();
             }
         }
@@ -339,19 +339,19 @@ void test_handler_function()
             {
 
                 k2_led_test_mode_color = "blue";
-                leds[1] = CRGB::Blue;
+                leds[0] = CRGB::Blue;
                 FastLED.show();
             }
             else if (k2_led_test_mode_color == "blue")
             {
                 k2_led_test_mode_color = "green";
-                leds[1] = CRGB::Green;
+                leds[0] = CRGB::Green;
                 FastLED.show();
             }
             else if (k2_led_test_mode_color == "green")
             {
                 k2_led_test_mode_color = "red";
-                leds[1] = CRGB::Red;
+                leds[0] = CRGB::Red;
                 FastLED.show();
             }
         }

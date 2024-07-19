@@ -11,7 +11,7 @@
 #define FASTLED_ALLOW_INTERRUPTS 0
 #include <FastLED.h>
 #define LED_COUNT 3
-String k_type = "s1";
+String k_type = "s3";
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
 unsigned long timerDelaypost = 2000;
@@ -89,7 +89,13 @@ String code;
 String wipass;
 String ap_ssid = "OxxaProduct";
 String ap_password = "123456789";
+String wifi_ssid_test_mode = "Lacasa";
+String wifi_password_test_mode = "388677600";
 String update_url = "";
+String k1_led_test_mode_color = "red";
+String k2_led_test_mode_color = "red";
+String k3_led_test_mode_color = "red";
+
 unsigned long pixelInterval = 100; // Pixel Interval (ms)
 unsigned long current_millis = 0;  // Pixel Interval (ms)
 
@@ -106,6 +112,254 @@ MQTTPubSubClient mqtt;
 CRGB leds[LED_COUNT];
 CRGBPalette16 currentPalette;
 WiFiClientSecure client;
+void update_relays()
+{
+    if (new_relay1_state != -1 || new_relay2_state != -1 || new_relay3_state != -1)
+    {
+
+        if (millis() - last_triggered_relay > relay_trigger_delay)
+        {
+            if (k_type == "s3")
+            {
+
+                if (new_relay1_state != -1 && (new_relay1_state == 0 || new_relay1_state == 1))
+                {
+                    digitalWrite(relay1, new_relay1_state);
+                    new_relay1_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+                else if (new_relay2_state != -1 && (new_relay2_state == 0 || new_relay2_state == 1))
+                {
+                    digitalWrite(relay2, new_relay2_state);
+                    new_relay2_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+                else if (new_relay3_state != -1 && (new_relay3_state == 0 || new_relay3_state == 1))
+                {
+                    digitalWrite(relay3, new_relay3_state);
+                    new_relay3_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+            }
+            else if (k_type == "s2")
+            {
+                new_relay2_state != -1;
+                if (new_relay1_state != -1 && new_relay1_state == 0 || new_relay1_state == 1)
+                {
+                    digitalWrite(relay1, new_relay1_state);
+                    new_relay1_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+                else if (new_relay3_state != -1 && new_relay3_state == 0 || new_relay3_state == 1)
+                {
+                    digitalWrite(relay3, new_relay3_state);
+                    new_relay3_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+            }
+            else if (k_type == "s1")
+            {
+                new_relay1_state != -1;
+                new_relay3_state != -1;
+
+                if (new_relay2_state != -1 && new_relay2_state == 0 || new_relay2_state == 1)
+                {
+                    digitalWrite(relay2, new_relay2_state);
+                    new_relay2_state = -1;
+                    last_triggered_relay = millis();
+
+                    return;
+                }
+            }
+        }
+    }
+}
+void test_handler_function()
+{
+    currentState1 = digitalRead(SENSOR_PIN1);
+    currentState2 = digitalRead(SENSOR_PIN2);
+    currentState3 = digitalRead(SENSOR_PIN3);
+    if (k_type == "s3")
+    {
+
+        if ((currentState1 == LOW && lastState1 == HIGH))
+        {
+            new_relay1_state = random(0, 2);
+
+            update_relays();
+
+            if (k1_led_test_mode_color == "red")
+            {
+
+                k1_led_test_mode_color = "blue";
+                leds[0] = CRGB::Blue;
+                FastLED.show();
+            }
+            else if (k1_led_test_mode_color == "blue")
+            {
+                k1_led_test_mode_color = "green";
+                leds[0] = CRGB::Green;
+                FastLED.show();
+            }
+            else if (k1_led_test_mode_color == "green")
+            {
+                k1_led_test_mode_color = "red";
+                leds[0] = CRGB::Red;
+                FastLED.show();
+            }
+        }
+        if ((currentState2 == LOW && lastState2 == HIGH))
+        {
+
+            new_relay2_state = random(0, 2);
+            update_relays();
+            if (k2_led_test_mode_color == "red")
+            {
+
+                k2_led_test_mode_color = "blue";
+                leds[1] = CRGB::Blue;
+                FastLED.show();
+            }
+            else if (k2_led_test_mode_color == "blue")
+            {
+                k2_led_test_mode_color = "green";
+                leds[1] = CRGB::Green;
+                FastLED.show();
+            }
+            else if (k2_led_test_mode_color == "green")
+            {
+                k2_led_test_mode_color = "red";
+                leds[1] = CRGB::Red;
+                FastLED.show();
+            }
+        }
+        if ((currentState3 == LOW && lastState3 == HIGH))
+        {
+
+            new_relay3_state = random(0, 2);
+            update_relays();
+
+            if (k3_led_test_mode_color == "red")
+            {
+
+                k3_led_test_mode_color = "blue";
+                leds[2] = CRGB::Blue;
+                FastLED.show();
+            }
+            else if (k3_led_test_mode_color == "blue")
+            {
+                k3_led_test_mode_color = "green";
+                leds[2] = CRGB::Green;
+                FastLED.show();
+            }
+            else if (k3_led_test_mode_color == "green")
+            {
+                k3_led_test_mode_color = "red";
+                leds[2] = CRGB::Red;
+                FastLED.show();
+            }
+        }
+    }
+    else if (k_type == "s2")
+    {
+
+        if ((currentState1 == LOW && lastState1 == HIGH))
+        {
+            new_relay1_state = random(0, 2);
+
+            update_relays();
+
+            if (k1_led_test_mode_color == "red")
+            {
+
+                k1_led_test_mode_color = "blue";
+                leds[0] = CRGB::Blue;
+                FastLED.show();
+            }
+            else if (k1_led_test_mode_color == "blue")
+            {
+                k1_led_test_mode_color = "green";
+                leds[0] = CRGB::Green;
+                FastLED.show();
+            }
+            else if (k1_led_test_mode_color == "green")
+            {
+                k1_led_test_mode_color = "red";
+                leds[0] = CRGB::Red;
+                FastLED.show();
+            }
+        }
+
+        if ((currentState3 == LOW && lastState3 == HIGH))
+        {
+
+            new_relay3_state = random(0, 2);
+            update_relays();
+
+            if (k3_led_test_mode_color == "red")
+            {
+
+                k3_led_test_mode_color = "blue";
+                leds[2] = CRGB::Blue;
+                FastLED.show();
+            }
+            else if (k3_led_test_mode_color == "blue")
+            {
+                k3_led_test_mode_color = "green";
+                leds[2] = CRGB::Green;
+                FastLED.show();
+            }
+            else if (k3_led_test_mode_color == "green")
+            {
+                k3_led_test_mode_color = "red";
+                leds[2] = CRGB::Red;
+                FastLED.show();
+            }
+        }
+    }
+    else if (k_type == "s1")
+    {
+
+        if ((currentState2 == LOW && lastState2 == HIGH))
+        {
+
+            new_relay2_state = random(0, 2);
+            update_relays();
+            if (k2_led_test_mode_color == "red")
+            {
+
+                k2_led_test_mode_color = "blue";
+                leds[1] = CRGB::Blue;
+                FastLED.show();
+            }
+            else if (k2_led_test_mode_color == "blue")
+            {
+                k2_led_test_mode_color = "green";
+                leds[1] = CRGB::Green;
+                FastLED.show();
+            }
+            else if (k2_led_test_mode_color == "green")
+            {
+                k2_led_test_mode_color = "red";
+                leds[1] = CRGB::Red;
+                FastLED.show();
+            }
+        }
+        }
+    lastState1 = currentState1;
+    lastState2 = currentState2;
+    lastState3 = currentState3;
+}
 int readStringFromEEPROM(int addrOffset, String *strToRead)
 {
     int newStrLen = EEPROM.read(addrOffset);
@@ -820,7 +1074,45 @@ void update_firmware()
         Serial.println(serverName + "/update/" + update_url + "/");
     }
 }
+void reset_data_test_mode()
+{
 
+    reset_currentState = digitalRead(reset_pin);
+
+    if (reset_lastState == HIGH && reset_currentState == LOW)
+    {
+        Serial.println("pressed");
+
+        reset_pressedTime = millis();
+    }
+    if (reset_currentState == LOW)
+    {
+        long pressDuration = millis() - reset_pressedTime;
+
+        if (pressDuration > LONG_PRESS_TIME)
+        {
+
+            reset_pressedTime = millis();
+            Serial.println(pressDuration);
+
+            for (int i = 0; i < 512; i++)
+            {
+                EEPROM.write(i, 0);
+            }
+            EEPROM.commit();
+            brightness = brightness_level;
+            int str1AddrOffset = writeStringToEEPROM(eepromOffset, "setup");
+            int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, "pass");
+            int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, "topic");
+            int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, "winame");
+            writeStringToEEPROM(str4AddrOffset, "wipass");
+            FastLED.clear();
+            FastLED.show();
+            ESP.restart();
+        }
+    }
+    reset_lastState = reset_currentState;
+}
 void save_reset_EEROM()
 {
 
@@ -885,7 +1177,7 @@ void getter()
         FastLED.show();
         ap_mode_data_reciver(true);
     }
-    else
+    else if (condition == "setup")
     {
         // strip.begin();
         // strip.setBrightness(80);
@@ -893,6 +1185,33 @@ void getter()
         FastLED.setBrightness(100);
         FastLED.show();
         ap_mode_data_reciver(false);
+    }
+    // entering test mode
+    else
+    {
+
+        FastLED.setBrightness(100);
+        FastLED.show();
+
+        // change leds color before connecting to wifi
+        leds[0] = CRGB::Pink;
+        leds[1] = CRGB::Pink;
+        leds[2] = CRGB::Pink;
+        FastLED.show();
+
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(wifi_ssid_test_mode, wifi_password_test_mode);
+        while (WiFi.status() != WL_CONNECTED)
+        {
+            delay(100);
+        }
+
+        // change leds color after connecting to wifi
+        delay(30);
+        leds[0] = CRGB::Red;
+        leds[1] = CRGB::Red;
+        leds[2] = CRGB::Red;
+        FastLED.show();
     }
 }
 
@@ -921,78 +1240,7 @@ void signup_key()
     signup_status = httpResponseCode;
     https.end();
 }
-void update_relays()
-{
-    if (new_relay1_state != -1 || new_relay2_state != -1 || new_relay3_state != -1)
-    {
 
-        if (millis() - last_triggered_relay > relay_trigger_delay)
-        {
-            if (k_type == "s3")
-            {
-
-                if (new_relay1_state != -1 && (new_relay1_state == 0 || new_relay1_state == 1))
-                {
-                    digitalWrite(relay1, new_relay1_state);
-                    new_relay1_state = -1;
-                    last_triggered_relay = millis();
-
-                    return;
-                }
-                else if (new_relay2_state != -1 && (new_relay2_state == 0 || new_relay2_state == 1))
-                {
-                    digitalWrite(relay2, new_relay2_state);
-                    new_relay2_state = -1;
-                    last_triggered_relay = millis();
-
-                    return;
-                }
-                else if (new_relay3_state != -1 && (new_relay3_state == 0 || new_relay3_state == 1))
-                {
-                    digitalWrite(relay3, new_relay3_state);
-                    new_relay3_state = -1;
-                    last_triggered_relay = millis();
-
-                    return;
-                }
-            }
-            else if (k_type == "s2")
-            {
-                new_relay2_state != -1;
-                if (new_relay1_state != -1 && new_relay1_state == 0 || new_relay1_state == 1)
-                {
-                    digitalWrite(relay1, new_relay1_state);
-                    new_relay1_state = -1;
-                    last_triggered_relay = millis();
-
-                    return;
-                }
-                else if (new_relay3_state != -1 && new_relay3_state == 0 || new_relay3_state == 1)
-                {
-                    digitalWrite(relay3, new_relay3_state);
-                    new_relay3_state = -1;
-                    last_triggered_relay = millis();
-
-                    return;
-                }
-            }
-            else if (k_type == "s1")
-            {
-                new_relay1_state != -1;
-                new_relay3_state != -1;
-
-                if (new_relay2_state != -1 && new_relay2_state == 0 || new_relay2_state == 1)
-                {
-                    digitalWrite(relay2, new_relay2_state);
-                    new_relay2_state = -1;
-                    last_triggered_relay = millis();
-
-                    return;
-                }
-            }
-        }
-    }
-}
 void setup()
 {
     pinMode(relay1, OUTPUT);
@@ -1044,64 +1292,7 @@ void loop()
     //     MQTT_LOOP();
     // }
 
-    if (condition != "nor")
-    {
-        // static uint8_t startIndex = 0;
-        if (current_millis - pixelPrevious > pixelInterval)
-        {
-            // startIndex. = startIndex + 1; /* motion speed */
-
-            // FillLEDsFromPaletteColors(startIndex);
-            for (int j = 0; j < 256; j++)
-            {
-                for (int i = 0; i < LED_COUNT; i++)
-                {
-                    leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
-                }
-
-                FastLED.show();
-                // FastLED.delay(10);
-                yield();
-                // esp_yield();
-            }
-            pixelPrevious = millis();
-        }
-
-        if (WiFi.status() == WL_CONNECTED && run_signup && (millis() - lastTime) > 5000)
-        {
-            signup_key();
-            lastTime = millis();
-        }
-
-        if (ConnectToWifi)
-        {
-
-            // WiFi.disconnect();
-            WiFi.begin(winame, wipass);
-            esp_yield();
-            ConnectToWifi = false;
-            if (signup_status == 201 || signup_status == 400 || signup_status == 403)
-                run_signup = false;
-            else
-            {
-
-                run_signup = true;
-            }
-        }
-
-        if ((current_millis - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
-        {
-            lastTime = millis();
-            // for (int i = 0; i < LED_COUNT; i++)
-            //     leds[i]=CRGB::Black;
-            // FastLED.show();
-            WiFi.scanNetworksAsync(WifiScan);
-        }
-
-        if (save_reset)
-            save_reset_EEROM();
-    }
-    else
+    if (condition == "nor")
     {
         reset_data();
         if (WiFi.status() == WL_CONNECTED)
@@ -1187,5 +1378,68 @@ void loop()
         //     Serial.println("MQTT CONNECTED: " + String(mqtt.isConnected()));
         //     timea = millis();
         // }
+    }
+    else if (condition == "reset" || condition == "setup")
+    {
+        // static uint8_t startIndex = 0;
+        if (current_millis - pixelPrevious > pixelInterval)
+        {
+            // startIndex. = startIndex + 1; /* motion speed */
+
+            // FillLEDsFromPaletteColors(startIndex);
+            for (int j = 0; j < 256; j++)
+            {
+                for (int i = 0; i < LED_COUNT; i++)
+                {
+                    leds[i] = Scroll((i * 256 / LED_COUNT + j) % 256);
+                }
+
+                FastLED.show();
+                // FastLED.delay(10);
+                yield();
+                // esp_yield();
+            }
+            pixelPrevious = millis();
+        }
+
+        if (WiFi.status() == WL_CONNECTED && run_signup && (millis() - lastTime) > 5000)
+        {
+            signup_key();
+            lastTime = millis();
+        }
+
+        if (ConnectToWifi)
+        {
+
+            // WiFi.disconnect();
+            WiFi.begin(winame, wipass);
+            esp_yield();
+            ConnectToWifi = false;
+            if (signup_status == 201 || signup_status == 400 || signup_status == 403)
+                run_signup = false;
+            else
+            {
+
+                run_signup = true;
+            }
+        }
+
+        if ((current_millis - lastTime) > 10000 && WiFi.status() != WL_CONNECTED)
+        {
+            lastTime = millis();
+            // for (int i = 0; i < LED_COUNT; i++)
+            //     leds[i]=CRGB::Black;
+            // FastLED.show();
+            WiFi.scanNetworksAsync(WifiScan);
+        }
+
+        if (save_reset)
+            save_reset_EEROM();
+    }
+    else
+    {
+
+        test_handler_function();
+        reset_data_test_mode();
     }
 }

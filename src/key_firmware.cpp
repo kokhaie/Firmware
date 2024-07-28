@@ -3,6 +3,7 @@
 #include <ESP8266WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <Arduino_JSON.h>
+#include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
 #include <WiFiClient.h>
@@ -107,6 +108,8 @@ MQTTPubSubClient mqtt;
 CRGB leds[LED_COUNT];
 CRGBPalette16 currentPalette;
 WiFiClientSecure client;
+JsonDocument doc;
+
 int readStringFromEEPROM(int addrOffset, String *strToRead)
 {
     int newStrLen = EEPROM.read(addrOffset);
@@ -551,31 +554,29 @@ void reset_data()
 
 void MQTT_Message_Handler(String payload)
 {
-    JSONVar myObject = JSON.parse(payload);
-    String req = JSON.stringify(myObject["req"]);
-    String updatefirmware = JSON.stringify(myObject[snumber.substring(0, 5)]);
-    String k1 = JSON.stringify(myObject["k1"]);
-    String k2 = JSON.stringify(myObject["k2"]);
-    String k3 = JSON.stringify(myObject["k3"]);
-    String k1_color = JSON.stringify(myObject["k1_color"]);
-    String k2_color = JSON.stringify(myObject["k2_color"]);
-    String k3_color = JSON.stringify(myObject["k3_color"]);
-    String brightness1 = JSON.stringify(myObject["brightness"]);
-    String child_lock = JSON.stringify(myObject["child_lock"]);
-    req.replace("\"", "");
-    k1.replace("\"", "");
-    k2.replace("\"", "");
-    k3.replace("\"", "");
-    k1_color.replace("\"", "");
-    k2_color.replace("\"", "");
-    k3_color.replace("\"", "");
-    brightness1.replace("\"", "");
-    child_lock.replace("\"", "");
+    DeserializationError error = deserializeJson(doc, payload);
+
+    if (error)
+    {
+        Serial.print("deserializeJson() failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+
+    const char* req = doc["req"]; 
+    const char* updatefirmware = doc[snumber.substring(0, 5)]; 
+    const char* k1 = doc["k1"]; 
+    const char* k2 = doc["k2"]; 
+    const char* k3 = doc["k3"]; 
+    const char* k1_color = doc["k1_color"]; 
+    const char* k2_color = doc["k2_color"]; 
+    const char* k3_color = doc["k3_color"]; 
+    const char* brightness1 = doc["brightness"]; 
+    const char* child_lock = doc["child_lock"]; 
+
 
     if (updatefirmware != "null")
     {
-        updatefirmware.replace("\"", "");
-
         update_url = updatefirmware;
         update_os = true;
     }
@@ -604,19 +605,19 @@ void MQTT_Message_Handler(String payload)
 
     if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW))
     {
-        ledstate1 = k1.toInt();
+        ledstate1 = atoi(k1);
         new_relay1_state = ledstate1;
         update_leds();
     }
     if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW))
     {
-        ledstate2 = k2.toInt();
+        ledstate2 = atoi(k2);
         new_relay2_state = ledstate2;
         update_leds();
     }
     if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW))
     {
-        ledstate3 = k3.toInt();
+        ledstate3 = atoi(k3);
         new_relay3_state = ledstate3;
         update_leds();
     }

@@ -2,7 +2,6 @@
 #include <EEPROM.h>
 #include <ESP8266WiFi.h>
 #include <ESPAsyncWebServer.h>
-#include <Arduino_JSON.h>
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
@@ -104,7 +103,8 @@ IPAddress subnet(255, 255, 255, 0);
 AsyncWebServer server(3000);
 HTTPClient https;
 WebSocketsClient websocketclient;
-MQTTPubSubClient mqtt;
+// MQTTPubSubClient mqtt;
+MQTTPubSub::PubSubClient<256> mqtt;
 CRGB leds[LED_COUNT];
 CRGBPalette16 currentPalette;
 WiFiClientSecure client;
@@ -424,13 +424,18 @@ void ap_mode_data_reciver(bool resetwifi)
                                          {
                                              data += (char)message[i];
                                          }
-                                         JSONVar myObject = JSON.parse(data);
-                                         winame = JSON.stringify(myObject["a"]);
-                                         winame.replace("\"", "");
-                                         wipass = JSON.stringify(myObject["b"]);
-                                         wipass.replace("\"", "");
-                                         code = JSON.stringify(myObject["k"]);
-                                         code.replace("\"", "");
+                                          DeserializationError error = deserializeJson(doc, data);
+
+    if (error)
+    {
+        Serial.print("deserializeJson() failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+
+                                         winame = String(doc["a"]); 
+                                         wipass = String(doc["b"]); 
+                                         code = String(doc["k"]); 
                                          if (winame != "null" && wipass != "null" && code != "null")
                                          {
                                              ConnectToWifi = true;
@@ -467,12 +472,17 @@ void ap_mode_data_reciver(bool resetwifi)
           for (size_t i = 0; i < len; i++) {
             data += (char)message[i];
           }
+     DeserializationError error = deserializeJson(doc, data);
 
-          JSONVar myObject = JSON.parse(data);
-          winame = JSON.stringify(myObject["a"]);
-          winame.replace("\"", "");
-          wipass = JSON.stringify(myObject["b"]);
-          wipass.replace("\"", "");
+    if (error)
+    {
+        Serial.print("deserializeJson() failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+
+          winame = String(doc["a"]); 
+          wipass = String(doc["b"]); 
 
 
           if (winame != "null" && wipass != "null") {
@@ -563,17 +573,16 @@ void MQTT_Message_Handler(String payload)
         return;
     }
 
-    const char* req = doc["req"]; 
-    const char* updatefirmware = doc[snumber.substring(0, 5)]; 
-    const char* k1 = doc["k1"]; 
-    const char* k2 = doc["k2"]; 
-    const char* k3 = doc["k3"]; 
-    const char* k1_color = doc["k1_color"]; 
-    const char* k2_color = doc["k2_color"]; 
-    const char* k3_color = doc["k3_color"]; 
-    const char* brightness1 = doc["brightness"]; 
-    const char* child_lock = doc["child_lock"]; 
-
+    String req = doc["req"];
+    String updatefirmware = doc[snumber.substring(0, 5)];
+    String k1 = doc["k1"];
+    String k2 = doc["k2"];
+    String k3 = doc["k3"];
+    String k1_color = doc["k1_color"];
+    String k2_color = doc["k2_color"];
+    String k3_color = doc["k3_color"];
+    String brightness1 = doc["brightness"];
+    String child_lock = doc["child_lock"];
 
     if (updatefirmware != "null")
     {
@@ -605,19 +614,19 @@ void MQTT_Message_Handler(String payload)
 
     if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW))
     {
-        ledstate1 = atoi(k1);
+        ledstate1 = k1.toInt();
         new_relay1_state = ledstate1;
         update_leds();
     }
     if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW))
     {
-        ledstate2 = atoi(k2);
+        ledstate2 = k2.toInt();
         new_relay2_state = ledstate2;
         update_leds();
     }
     if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW))
     {
-        ledstate3 = atoi(k3);
+        ledstate3 = k3.toInt();
         new_relay3_state = ledstate3;
         update_leds();
     }
@@ -910,12 +919,18 @@ void signup_key()
     if (httpResponseCode == 201)
     {
         const String &payload = https.getString();
-        JSONVar myObject = JSON.parse(payload);
+        DeserializationError error = deserializeJson(doc, payload);
 
-        topic = JSON.stringify(myObject["t"]);
-        topic.replace("\"", "");
-        pass = JSON.stringify(myObject["p"]);
-        pass.replace("\"", "");
+    if (error)
+    {
+        Serial.print("deserializeJson() failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+ 
+        topic =  String(doc["t"]); 
+        pass = String(doc["p"]); 
+ 
         run_signup = false;
     }
     signup_response = https.getString();

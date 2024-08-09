@@ -525,127 +525,70 @@ void updating_firmware_led(String state) {
     //    exit
   }
 }
-void ap_mode_data_reciver(bool resetwifi) {
+void ap_mode_data_reciver() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(ap_ssid, ap_password);
-  if (resetwifi == false)
 
-    server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message,
-                            size_t len, size_t index, size_t total) {
-      if (request->url() == "/getwifiscan/") {
-        if (WiFi.status() == WL_CONNECTED)
-          WiFi.disconnect();
-        if (wifilist == "-1")
-          request->send(503, "application/json",
-                        "{\"data\":\"error happened while searching wifi\"}");
+  server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message,
+                          size_t len, size_t index, size_t total) {
+    if (request->url() == "/getwifiscan/") {
+      if (WiFi.status() == WL_CONNECTED)
+        WiFi.disconnect();
+      if (wifilist == "-1")
+        request->send(503, "application/json",
+                      "{\"data\":\"error happened while searching wifi\"}");
 
-        else if (wifilist == "0")
-          request->send(404, "application/json",
-                        "{\"data\":\"can not connect to wifi\"}");
+      else if (wifilist == "0")
+        request->send(404, "application/json",
+                      "{\"data\":\"can not connect to wifi\"}");
 
-        else {
+      else {
 
-          request->send(200, "application/json", wifilist);
-        }
+        request->send(200, "application/json", wifilist);
       }
-      if (request->url() == "/wificonnection/") {
+    }
+    if (request->url() == "/wificonnection/") {
 
-        if (WiFi.status() != WL_CONNECTED)
+      if (WiFi.status() != WL_CONNECTED)
 
-          request->send(400, "application/json",
-                        "{\"data\":\"can not connect to wifi\"}");
+        request->send(400, "application/json",
+                      "{\"data\":\"can not connect to wifi\"}");
 
-        else {
-          request->send(200, "application/json",
-                        "{\"k\":\"" + String(signup_status) + "\"}");
+      else {
+        request->send(200, "application/json",
+                      "{\"k\":\"" + String(signup_status) + "\"}");
 
-          if (signup_status == 201)
+        if (signup_status == 201)
 
-            save_reset = true;
-        }
-      }
-      if (request->url() == "/getdata/") {
-        if (!index) {
-          String data;
-          for (size_t i = 0; i < len; i++) {
-            data += (char)message[i];
-          }
-          JSONVar myObject = JSON.parse(data);
-          winame = JSON.stringify(myObject["a"]);
-          winame.replace("\"", "");
-          wipass = JSON.stringify(myObject["b"]);
-          wipass.replace("\"", "");
-          code = JSON.stringify(myObject["k"]);
-          code.replace("\"", "");
-          if (winame != "null" && wipass != "null" && code != "null") {
-            ConnectToWifi = true;
-            request->send(200, "application/json",
-                          "{\"data\":\"" + k_type + "\"}");
-          }
-
-          else {
-            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
-          }
-        }
-      }
-    });
-
-  else {
-    server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message,
-                            size_t len, size_t index, size_t total) {
-      if (request->url() == "/getwifiscan/") {
-        if (wifilist == "-1")
-          request->send(503, "application/json",
-                        "{\"data\":\"error happened while searching wifi\"}");
-
-        else if (wifilist == "0")
-          request->send(404, "application/json",
-                        "{\"data\":\"can not connect to wifi\"}");
-
-        else
-          request->send(200, "application/json", wifilist);
-      }
-      if (request->url() == "/getdata/") {
-
-        if (!index) {
-
-          String data;
-          for (size_t i = 0; i < len; i++) {
-            data += (char)message[i];
-          }
-
-          JSONVar myObject = JSON.parse(data);
-          winame = JSON.stringify(myObject["a"]);
-          winame.replace("\"", "");
-          wipass = JSON.stringify(myObject["b"]);
-          wipass.replace("\"", "");
-
-          if (winame != "null" && wipass != "null") {
-            //            run_signup = false;
-
-            ConnectToWifi = true;
-            request->send(200, "application/json",
-                          "{\"data\":\"" + k_type + "\"}");
-
-          } else {
-
-            request->send(400, "application/json", "{\"data\":\"wrong data\"}");
-          }
-        }
-      }
-
-      if (request->url() == "/wificonnection/") {
-        if (WiFi.status() != WL_CONNECTED) {
-          request->send(400, "application/json",
-                        "{\"data\":\"can not connect to wifi\"}");
-
-        } else {
-          request->send(200, "application/json", "{\"data\":\"ok\"}");
           save_reset = true;
+      }
+    }
+    if (request->url() == "/getdata/") {
+      if (!index) {
+        String data;
+        for (size_t i = 0; i < len; i++) {
+          data += (char)message[i];
+        }
+        JSONVar myObject = JSON.parse(data);
+        winame = JSON.stringify(myObject["a"]);
+        winame.replace("\"", "");
+        wipass = JSON.stringify(myObject["b"]);
+        wipass.replace("\"", "");
+        code = JSON.stringify(myObject["k"]);
+        code.replace("\"", "");
+        if (winame != "null" && wipass != "null" && code != "null") {
+          ConnectToWifi = true;
+          request->send(200, "application/json",
+                        "{\"data\":\"" + k_type + "\"}");
+        }
+
+        else {
+          request->send(400, "application/json", "{\"data\":\"wrong data\"}");
         }
       }
-    });
-  }
+    }
+  });
+
   server.begin();
 }
 void reset_data() {
@@ -672,7 +615,7 @@ void reset_data() {
         }
         EEPROM.commit();
         brightness = brightness_level;
-        int str1AddrOffset = writeStringToEEPROM(eepromOffset, "");
+        int str1AddrOffset = writeStringToEEPROM(eepromOffset, "setup");
         int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
         int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
         int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, winame);
@@ -1019,20 +962,13 @@ void getter()
     // colorWipe("153,255,255,255,153,255", "1", "0");
     // colorWipe("153,255,255,255,153,255", "2", "0");
     MQTT_Initialize();
-  } else if (condition == "reset") {
-    // strip.begin();
-    // strip.setBrightness(80);
-    // strip.show();
-    FastLED.setBrightness(100);
-    FastLED.show();
-    ap_mode_data_reciver(true);
   } else if (condition == "setup") {
     // strip.begin();
     // strip.setBrightness(80);
     // strip.show();
     FastLED.setBrightness(100);
     FastLED.show();
-    ap_mode_data_reciver(false);
+    ap_mode_data_reciver();
   }
   // entering test mode
   else {
@@ -1208,7 +1144,7 @@ void loop() {
     //     String(websocketclient.isConnected())); Serial.println("MQTT
     //     CONNECTED: " + String(mqtt.isConnected())); timea = millis();
     // }
-  } else if (condition == "reset" || condition == "setup") {
+  } else if (condition == "setup") {
     // static uint8_t startIndex = 0;
     if (current_millis - pixelPrevious > pixelInterval) {
       // startIndex. = startIndex + 1; /* motion speed */

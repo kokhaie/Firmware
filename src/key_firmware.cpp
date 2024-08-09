@@ -109,7 +109,7 @@ IPAddress subnet(255, 255, 255, 0);
 AsyncWebServer server(3000);
 HTTPClient https;
 WebSocketsClient websocketclient;
-MQTTPubSubClient mqtt;
+MQTTPubSub::PubSubClient<256> mqtt;
 CRGB leds[LED_COUNT];
 CRGBPalette16 currentPalette;
 WiFiClientSecure client;
@@ -905,10 +905,10 @@ void reset_data_test_mode() {
       EEPROM.commit();
       brightness = brightness_level;
       int str1AddrOffset = writeStringToEEPROM(eepromOffset, "setup");
-      int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, "pass");
-      int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, "topic");
-      int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, "winame");
-      writeStringToEEPROM(str4AddrOffset, "wipass");
+      int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
+      int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
+      int str4AddrOffset = writeStringToEEPROM(str3AddrOffset, winame);
+      writeStringToEEPROM(str4AddrOffset, wipass);
       FastLED.clear();
       FastLED.show();
       ESP.restart();
@@ -942,11 +942,6 @@ void getter()
   // &brightness);
   int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &winame);
   readStringFromEEPROM(newStr4AddrOffset, &wipass);
-  // Serial.println(condition);
-  // Serial.println(pass);
-  // Serial.println(topic);
-  // Serial.println(brightness);
-  // Serial.println(wipass);
 
   if (condition == "nor") {
     WiFi.mode(WIFI_STA);

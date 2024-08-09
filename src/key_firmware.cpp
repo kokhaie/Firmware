@@ -5,11 +5,12 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266httpUpdate.h>
 #include <ESPAsyncWebServer.h>
-#include <MQTTPubSubClient.h>
 #include <WebSocketsClient.h>
+#include <MQTTPubSubClient.h>
 #include <WiFiClient.h>
 #define FASTLED_ALLOW_INTERRUPTS 0
 #include <FastLED.h>
+
 #define LED_COUNT 1
 String k_type = "s1";
 unsigned long lastTime = 0;
@@ -392,12 +393,12 @@ void update_leds() {
   switch (LED_COUNT) {
 
   case 1:
-    colorWipe(color2, "1", String(ledstate2));
+    colorWipe(color2, "0", String(ledstate2));
     break;
 
   case 2:
     colorWipe(color1, "0", String(ledstate1));
-    colorWipe(color3, "2", String(ledstate3));
+    colorWipe(color3, "1", String(ledstate3));
 
     break;
 
@@ -571,18 +572,18 @@ void ap_mode_data_reciver() {
         for (size_t i = 0; i < len; i++) {
           data += (char)message[i];
         }
-    DeserializationError error = deserializeJson(doc, data);
+        DeserializationError error = deserializeJson(doc, data);
 
-    if (error)
-    {
-        Serial.print("deserializeJson() failed: ");
-        Serial.println(error.c_str());
-        return;
-    }
+        if (error) {
+          Serial.print("deserializeJson() failed: ");
+          Serial.println(error.c_str());
+          return;
+        }
 
-        winame = String(doc["a"]); 
-        wipass = String(doc["b"]); 
-        code = String(doc["k"]); 
+        winame = String(doc["a"]);
+        wipass = String(doc["b"]);
+        code = String(doc["k"]);
+        Serial.println(code);
         if (winame != "null" && wipass != "null" && code != "null") {
           ConnectToWifi = true;
           request->send(200, "application/json",
@@ -641,25 +642,24 @@ void reset_data() {
 }
 
 void MQTT_Message_Handler(String payload) {
-    DeserializationError error = deserializeJson(doc, payload);
+  DeserializationError error = deserializeJson(doc, payload);
 
-    if (error)
-    {
-        Serial.print("deserializeJson() failed: ");
-        Serial.println(error.c_str());
-        return;
-    }
+  if (error) {
+    Serial.print("deserializeJson() failed: ");
+    Serial.println(error.c_str());
+    return;
+  }
 
-    String req = doc["req"];
-    String updatefirmware = doc[snumber.substring(0, 5)];
-    String k1 = doc["k1"];
-    String k2 = doc["k2"];
-    String k3 = doc["k3"];
-    String k1_color = doc["k1_color"];
-    String k2_color = doc["k2_color"];
-    String k3_color = doc["k3_color"];
-    String brightness1 = doc["brightness"];
-    String child_lock = doc["child_lock"];
+  String req = doc["req"];
+  String updatefirmware = doc[snumber.substring(0, 5)];
+  String k1 = doc["k1"];
+  String k2 = doc["k2"];
+  String k3 = doc["k3"];
+  String k1_color = doc["k1_color"];
+  String k2_color = doc["k2_color"];
+  String k3_color = doc["k3_color"];
+  String brightness1 = doc["brightness"];
+  String child_lock = doc["child_lock"];
 
   if (updatefirmware != "null") {
     updatefirmware.replace("\"", "");
@@ -1016,17 +1016,16 @@ void signup_key() {
       "\",\"mac\":\"" + wifi_mac + "\" ,\"code\":\"" + code + "\"}");
   if (httpResponseCode == 201) {
     const String &payload = https.getString();
-      DeserializationError error = deserializeJson(doc, payload);
+    DeserializationError error = deserializeJson(doc, payload);
 
-    if (error)
-    {
-        Serial.print("deserializeJson() failed: ");
-        Serial.println(error.c_str());
-        return;
+    if (error) {
+      Serial.print("deserializeJson() failed: ");
+      Serial.println(error.c_str());
+      return;
     }
- 
-        topic =  String(doc["t"]); 
-        pass = String(doc["p"]); 
+
+    topic = String(doc["t"]);
+    pass = String(doc["p"]);
     run_signup = false;
   }
   signup_response = https.getString();

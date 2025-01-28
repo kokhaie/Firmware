@@ -114,7 +114,26 @@ WebSocketsClient websocketclient;
 MQTTPubSub::PubSubClient<256> mqtt;
 WiFiClientSecure client;
 JsonDocument doc;
+bool is_showing_lock_animation = false;
+static unsigned long lastLockAnimationUpdate = 0;
+static int lockAnimationStep = 0;
 
+void touchSwitchLockAnimation() {
+  if (current_millis - lastLockAnimationUpdate >= 100) {
+    lastLockAnimationUpdate = current_millis;
+    if (lockAnimationStep % 2 == 0) {
+      strip.setBrightness((0.5 * brightness.toInt()));
+    } else {
+      strip.setBrightness((brightness.toInt()));
+    }
+    strip.show();
+    lockAnimationStep++;
+    if (lockAnimationStep >= 4) {
+      is_showing_lock_animation = false;
+      lockAnimationStep = 0;
+    }
+  }
+}
 void updateRelays() {
   if (new_relay1_state != -1 || new_relay2_state != -1 ||
       new_relay3_state != -1) {
@@ -842,7 +861,6 @@ void getter() {
   if (condition == "nor") {
     WiFi.mode(WIFI_STA);
     WiFi.begin(winame, wipass);
-    WiFi.setAutoReconnect(true);
     brightness_level = brightness;
     strip.setBrightness(brightness_level.toInt());
 
@@ -903,7 +921,8 @@ void signup_key() {
 }
 
 void setup() {
-
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
   strip.begin(); // Initialize the NeoPixel strip
   strip.show();  // Ensure all LEDs are turned off
   strip.setBrightness(50);
@@ -934,62 +953,86 @@ void setup() {
 }
 
 void loop() {
+
   current_millis = millis();
+  if (lock == "1" && is_showing_lock_animation)
+    touchSwitchLockAnimation();
+
   updateRelays();
   if (condition == "nor") {
     resetData();
+
     if (WiFi.status() == WL_CONNECTED) {
       update_firmware();
       MQTT_LOOP();
       MQTT_Message_Publisher();
+    } else if ((millis() - lastTime) > 60000 ||
+               WiFi.getSleepMode() != WIFI_NONE_SLEEP) {
+      WiFi.disconnect();
+      WiFi.setSleepMode(WIFI_NONE_SLEEP);
+      WiFi.setAutoReconnect(true);
+      WiFi.begin(winame, wipass);
+      lastTime = millis();
     }
-        if (lock == "0") {
-      currentState1 = digitalRead(SENSOR_PIN1);
-      currentState2 = digitalRead(SENSOR_PIN2);
-      currentState3 = digitalRead(SENSOR_PIN3);
-            if (lastState1 == HIGH && currentState1 == LOW) {
-                if (ledstate1 == LOW) {
-                    new_relay1_state = HIGH;
-                    ledstate1 = HIGH;
+
+    currentState1 = digitalRead(SENSOR_PIN1);
+    currentState2 = digitalRead(SENSOR_PIN2);
+    currentState3 = digitalRead(SENSOR_PIN3);
+    if (lastState1 == HIGH && currentState1 == LOW) {
+      if (lock == "1" && !is_showing_lock_animation) {
+        is_showing_lock_animation = true;
+      } else if (lock == "0") {
+        if (ledstate1 == LOW) {
+          new_relay1_state = HIGH;
+          ledstate1 = HIGH;
           updateLEDs();
         } else {
-                    new_relay1_state = LOW;
-                    ledstate1 = LOW;
+          new_relay1_state = LOW;
+          ledstate1 = LOW;
           updateLEDs();
         }
         post = HIGH;
         lastTimePost = millis();
       }
-            if (lastState2 == HIGH && currentState2 == LOW) {
-                if (ledstate2 == LOW) {
-                    new_relay2_state = HIGH;
-                    ledstate2 = HIGH;
-          updateLEDs();
-        } else {
-                    new_relay2_state = LOW;
-                    ledstate2 = LOW;
-          updateLEDs();
-        }
-        post = HIGH;
-        lastTimePost = millis();
-      }
-            if (lastState3 == HIGH && currentState3 == LOW) {
-                if (ledstate3 == LOW) {
-                    new_relay3_state = HIGH;
-                    ledstate3 = HIGH;
-          updateLEDs();
-        } else {
-                    new_relay3_state = LOW;
-                    ledstate3 = LOW;
-          updateLEDs();
-        }
-        post = HIGH;
-        lastTimePost = millis();
-      }
-      lastState1 = currentState1;
-      lastState2 = currentState2;
-      lastState3 = currentState3;
     }
+    if (lastState2 == HIGH && currentState2 == LOW) {
+      if (lock == "1" && !is_showing_lock_animation) {
+        is_showing_lock_animation = true;
+      } else if (lock == "0") {
+        if (ledstate2 == LOW) {
+          new_relay2_state = HIGH;
+          ledstate2 = HIGH;
+          updateLEDs();
+        } else {
+          new_relay2_state = LOW;
+          ledstate2 = LOW;
+          updateLEDs();
+        }
+        post = HIGH;
+        lastTimePost = millis();
+      }
+    }
+    if (lastState3 == HIGH && currentState3 == LOW) {
+      if (lock == "1" && !is_showing_lock_animation) {
+        is_showing_lock_animation = true;
+      } else if (lock == "0") {
+        if (ledstate3 == LOW) {
+          new_relay3_state = HIGH;
+          ledstate3 = HIGH;
+          updateLEDs();
+        } else {
+          new_relay3_state = LOW;
+          ledstate3 = LOW;
+          updateLEDs();
+        }
+        post = HIGH;
+        lastTimePost = millis();
+      }
+    }
+    lastState1 = currentState1;
+    lastState2 = currentState2;
+    lastState3 = currentState3;
+
   } else if (condition == "setup") {
     rainbow();
     if (WiFi.status() == WL_CONNECTED && run_signup &&

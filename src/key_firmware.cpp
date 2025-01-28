@@ -11,8 +11,8 @@
 
 #define RAINBOW_DELAY_TIME 15
 
-#define LED_COUNT 1
-String k_type = "s1";
+#define LED_COUNT 2
+String k_type = "s2";
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
 unsigned long timerDelaypost = 2000;
@@ -77,9 +77,9 @@ String client_id = String(ESP.getChipId());
 String topic = "";
 String pass = "";
 String serverName = "https://api.oxxa.ir/devapi/";
-String color1 = "153,255,255,255,153,255";
-String color2 = "153,255,255,255,153,255";
-String color3 = "153,255,255,255,153,255";
+String color1 = "255,69,0,128,0,128";
+String color2 = "255,69,0,128,0,128";
+String color3 = "255,69,0,128,0,128";
 String lock = "0";
 String mqtt_request = "";
 String brightness = "50";
@@ -116,7 +116,9 @@ WiFiClientSecure client;
 JsonDocument doc;
 bool is_showing_lock_animation = false;
 static unsigned long lastLockAnimationUpdate = 0;
+static unsigned long lastNotConnectedToWifiAnimationUpdate = 0;
 static int lockAnimationStep = 0;
+int notConnectedToWifiAnimationFadeAmount = 5;
 
 void touchSwitchLockAnimation() {
   if (current_millis - lastLockAnimationUpdate >= 100) {
@@ -132,6 +134,19 @@ void touchSwitchLockAnimation() {
       is_showing_lock_animation = false;
       lockAnimationStep = 0;
     }
+  }
+}
+void notConnectedToWifiAnimation() {
+  if (current_millis - lastNotConnectedToWifiAnimationUpdate >= 10) {
+    lastNotConnectedToWifiAnimationUpdate = current_millis;
+
+
+  brightness = String(brightness.toInt() + notConnectedToWifiAnimationFadeAmount);
+  if (brightness.toInt() <= 10 || brightness.toInt() >= 100) {
+    notConnectedToWifiAnimationFadeAmount = -notConnectedToWifiAnimationFadeAmount;
+  }
+  strip.setBrightness(brightness.toInt());
+  strip.show();
   }
 }
 void updateRelays() {
@@ -966,13 +981,19 @@ void loop() {
       update_firmware();
       MQTT_LOOP();
       MQTT_Message_Publisher();
-    } else if ((millis() - lastTime) > 60000 ||
-               WiFi.getSleepMode() != WIFI_NONE_SLEEP) {
-      WiFi.disconnect();
-      WiFi.setSleepMode(WIFI_NONE_SLEEP);
-      WiFi.setAutoReconnect(true);
-      WiFi.begin(winame, wipass);
-      lastTime = millis();
+    } else {
+      notConnectedToWifiAnimation();
+      if (lock == "1")
+        lock = "0";
+
+      if ((millis() - lastTime) > 60000 ||
+          WiFi.getSleepMode() != WIFI_NONE_SLEEP) {
+        WiFi.disconnect();
+        WiFi.setSleepMode(WIFI_NONE_SLEEP);
+        WiFi.setAutoReconnect(true);
+        WiFi.begin(winame, wipass);
+        lastTime = millis();
+      }
     }
 
     currentState1 = digitalRead(SENSOR_PIN1);

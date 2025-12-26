@@ -135,6 +135,9 @@ static int lockAnimationStep = 0;
 int notConnectedToWifiAnimationFadeAmount = 5;
 int notConnectedToWifiAnimationBrightness = 50; // Separate variable for animation
 
+// Forward declarations
+void updateLEDs();
+
 void touchSwitchLockAnimation() {
   if (current_millis - lastLockAnimationUpdate >= 100) {
     lastLockAnimationUpdate = current_millis;
@@ -297,7 +300,7 @@ void testHandlerFunction() {
 
 int readStringFromEEPROM(int addrOffset, char *strToRead, size_t maxLen) {
   int newStrLen = EEPROM.read(addrOffset);
-  if (newStrLen >= maxLen) newStrLen = maxLen - 1;
+  if (newStrLen >= (int)maxLen) newStrLen = maxLen - 1;
   for (int i = 0; i < newStrLen; i++) {
     strToRead[i] = EEPROM.read(addrOffset + 1 + i);
   }
@@ -781,7 +784,8 @@ void update_finished() {
 }
 
 void update_progress(int cur, int total) {
-  int precent = int((cur * 100) / total);
+  (void)cur;   // Mark as intentionally unused
+  (void)total; // Mark as intentionally unused
   updatingFirmwareLED("update");
 }
 
@@ -926,7 +930,7 @@ void signup_key() {
   if (httpResponseCode == 201) {
     // Get response directly to buffer - avoid String to prevent heap fragmentation
     int len = https.getSize();
-    if (len > 0 && len < sizeof(signup_response)) {
+    if (len > 0 && len < (int)sizeof(signup_response)) {
       https.getString().toCharArray(signup_response, sizeof(signup_response));
     }
     DeserializationError error = deserializeJson(doc, signup_response);

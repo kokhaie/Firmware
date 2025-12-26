@@ -12,7 +12,7 @@
 #define RAINBOW_DELAY_TIME 15
 
 #define LED_COUNT 2
-String k_type = "s2";
+char k_type[8] = "s2";
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
 unsigned long timerDelaypost = 2000;
@@ -68,35 +68,35 @@ uint8_t ledstate2 = LOW;
 uint8_t ledstate3 = LOW;
 uint8_t post = LOW;
 int scanResult;
-String signup_response;
-String firmware = "1.0.0";
-String wifi_mac = WiFi.macAddress();
-String snumber = WiFi.macAddress() + ESP.getChipId() + ESP.getFlashChipId();
-String user = "";
-String client_id = String(ESP.getChipId());
-String topic = "";
-String pass = "";
-String serverName = "https://api.oxxa.ir/devapi/";
-String color1 = "255,69,0,128,0,128";
-String color2 = "255,69,0,128,0,128";
-String color3 = "255,69,0,128,0,128";
-String lock = "0";
-String mqtt_request = "";
-String brightness = "50";
-String brightness_level = "100";
-String wifilist = "";
-String condition;
-String winame;
-String code;
-String wipass;
-String ap_ssid = "OxxaProduct";
-String ap_password = "123456789";
-String wifi_ssid_test_mode = "Lacasa";
-String wifi_password_test_mode = "388677600";
-String update_url = "";
-String k1_led_test_mode_color = "red";
-String k2_led_test_mode_color = "red";
-String k3_led_test_mode_color = "red";
+char signup_response[256];
+const char* firmware = "1.0.0";
+char wifi_mac[32];
+char snumber[64];
+char user[64];
+char client_id[16];
+char topic[128];
+char pass[128];
+const char* serverName = "https://api.oxxa.ir/devapi/";
+char color1[32] = "255,69,0,128,0,128";
+char color2[32] = "255,69,0,128,0,128";
+char color3[32] = "255,69,0,128,0,128";
+char lock[2] = "0";
+char mqtt_request[256];
+char brightness[8] = "50";
+char brightness_level[8] = "100";
+char wifilist[1024];
+char condition[16];
+char winame[64];
+char code[32];
+char wipass[128];
+const char* ap_ssid = "OxxaProduct";
+const char* ap_password = "123456789";
+const char* wifi_ssid_test_mode = "Lacasa";
+const char* wifi_password_test_mode = "388677600";
+char update_url[256];
+char k1_led_test_mode_color[8] = "red";
+char k2_led_test_mode_color[8] = "red";
+char k3_led_test_mode_color[8] = "red";
 Adafruit_NeoPixel strip(LED_COUNT, 15, NEO_GRB + NEO_KHZ800);
 
 unsigned long pixelInterval = 100; // Pixel Interval (ms)
@@ -124,9 +124,9 @@ void touchSwitchLockAnimation() {
   if (current_millis - lastLockAnimationUpdate >= 100) {
     lastLockAnimationUpdate = current_millis;
     if (lockAnimationStep % 2 == 0) {
-      strip.setBrightness((0.5 * brightness.toInt()));
+      strip.setBrightness((0.5 * atoi(brightness)));
     } else {
-      strip.setBrightness((brightness.toInt()));
+      strip.setBrightness(atoi(brightness));
     }
     strip.show();
     lockAnimationStep++;
@@ -140,12 +140,12 @@ void notConnectedToWifiAnimation() {
   if (current_millis - lastNotConnectedToWifiAnimationUpdate >= 10) {
     lastNotConnectedToWifiAnimationUpdate = current_millis;
 
-
-  brightness = String(brightness.toInt() + notConnectedToWifiAnimationFadeAmount);
-  if (brightness.toInt() <= 10 || brightness.toInt() >= 100) {
+  int bright_val = atoi(brightness) + notConnectedToWifiAnimationFadeAmount;
+  snprintf(brightness, sizeof(brightness), "%d", bright_val);
+  if (bright_val <= 10 || bright_val >= 100) {
     notConnectedToWifiAnimationFadeAmount = -notConnectedToWifiAnimationFadeAmount;
   }
-  strip.setBrightness(brightness.toInt());
+  strip.setBrightness(bright_val);
   strip.show();
   }
 }
@@ -153,7 +153,7 @@ void updateRelays() {
   if (new_relay1_state != -1 || new_relay2_state != -1 ||
       new_relay3_state != -1) {
     if (millis() - last_triggered_relay > relay_trigger_delay) {
-      if (k_type == "s3") {
+      if (strcmp(k_type, "s3") == 0) {
         if (new_relay1_state != -1 &&
             (new_relay1_state == 0 || new_relay1_state == 1)) {
           digitalWrite(relay1, new_relay1_state);
@@ -173,7 +173,7 @@ void updateRelays() {
           last_triggered_relay = millis();
           return;
         }
-      } else if (k_type == "s2") {
+      } else if (strcmp(k_type, "s2") == 0) {
         new_relay2_state = -1;
         if (new_relay1_state != -1 &&
             (new_relay1_state == 0 || new_relay1_state == 1)) {
@@ -188,7 +188,7 @@ void updateRelays() {
           last_triggered_relay = millis();
           return;
         }
-      } else if (k_type == "s1") {
+      } else if (strcmp(k_type, "s1") == 0) {
         new_relay1_state = -1;
         new_relay3_state = -1;
         if (new_relay2_state != -1 &&
@@ -207,22 +207,22 @@ void testHandlerFunction() {
   currentState1 = digitalRead(SENSOR_PIN1);
   currentState2 = digitalRead(SENSOR_PIN2);
   currentState3 = digitalRead(SENSOR_PIN3);
-  if (k_type == "s3") {
+  if (strcmp(k_type, "s3") == 0) {
     if ((currentState1 == LOW && lastState1 == HIGH)) {
       new_relay1_state = random(0, 2);
       updateRelays();
-      if (k1_led_test_mode_color == "red") {
-        k1_led_test_mode_color = "blue";
+      if (strcmp(k1_led_test_mode_color, "red") == 0) {
+        strcpy(k1_led_test_mode_color, "blue");
         strip.setPixelColor(0, strip.Color(0, 0, 255));
         strip.show();
 
-      } else if (k1_led_test_mode_color == "blue") {
-        k1_led_test_mode_color = "green";
+      } else if (strcmp(k1_led_test_mode_color, "blue") == 0) {
+        strcpy(k1_led_test_mode_color, "green");
         strip.setPixelColor(0, strip.Color(0, 255, 0));
         strip.show();
 
-      } else if (k1_led_test_mode_color == "green") {
-        k1_led_test_mode_color = "red";
+      } else if (strcmp(k1_led_test_mode_color, "green") == 0) {
+        strcpy(k1_led_test_mode_color, "red");
         strip.setPixelColor(0, strip.Color(255, 0, 0));
         strip.show();
       }
@@ -230,16 +230,16 @@ void testHandlerFunction() {
     if ((currentState2 == LOW && lastState2 == HIGH)) {
       new_relay2_state = random(0, 2);
       updateRelays();
-      if (k2_led_test_mode_color == "red") {
-        k2_led_test_mode_color = "blue";
+      if (strcmp(k2_led_test_mode_color, "red") == 0) {
+        strcpy(k2_led_test_mode_color, "blue");
         strip.setPixelColor(1, strip.Color(0, 0, 255));
         strip.show();
-      } else if (k2_led_test_mode_color == "blue") {
-        k2_led_test_mode_color = "green";
+      } else if (strcmp(k2_led_test_mode_color, "blue") == 0) {
+        strcpy(k2_led_test_mode_color, "green");
         strip.setPixelColor(1, strip.Color(0, 255, 0));
         strip.show();
-      } else if (k2_led_test_mode_color == "green") {
-        k2_led_test_mode_color = "red";
+      } else if (strcmp(k2_led_test_mode_color, "green") == 0) {
+        strcpy(k2_led_test_mode_color, "red");
         strip.setPixelColor(1, strip.Color(255, 0, 0));
         strip.show();
       }
@@ -247,36 +247,36 @@ void testHandlerFunction() {
     if ((currentState3 == LOW && lastState3 == HIGH)) {
       new_relay3_state = random(0, 2);
       updateRelays();
-      if (k3_led_test_mode_color == "red") {
-        k3_led_test_mode_color = "blue";
+      if (strcmp(k3_led_test_mode_color, "red") == 0) {
+        strcpy(k3_led_test_mode_color, "blue");
         strip.setPixelColor(2, strip.Color(0, 0, 255));
         strip.show();
-      } else if (k3_led_test_mode_color == "blue") {
-        k3_led_test_mode_color = "green";
+      } else if (strcmp(k3_led_test_mode_color, "blue") == 0) {
+        strcpy(k3_led_test_mode_color, "green");
         strip.setPixelColor(2, strip.Color(0, 255, 0));
         strip.show();
-      } else if (k3_led_test_mode_color == "green") {
-        k3_led_test_mode_color = "red";
+      } else if (strcmp(k3_led_test_mode_color, "green") == 0) {
+        strcpy(k3_led_test_mode_color, "red");
         strip.setPixelColor(2, strip.Color(255, 0, 0));
         strip.show();
       }
     }
-  } else if (k_type == "s2") {
+  } else if (strcmp(k_type, "s2") == 0) {
     if ((currentState1 == LOW && lastState1 == HIGH)) {
       new_relay1_state = random(0, 2);
       updateRelays();
-      if (k1_led_test_mode_color == "red") {
-        k1_led_test_mode_color = "blue";
+      if (strcmp(k1_led_test_mode_color, "red") == 0) {
+        strcpy(k1_led_test_mode_color, "blue");
         strip.setPixelColor(0, strip.Color(0, 0, 255));
         strip.show();
 
-      } else if (k1_led_test_mode_color == "blue") {
-        k1_led_test_mode_color = "green";
+      } else if (strcmp(k1_led_test_mode_color, "blue") == 0) {
+        strcpy(k1_led_test_mode_color, "green");
         strip.setPixelColor(0, strip.Color(0, 255, 0));
         strip.show();
 
-      } else if (k1_led_test_mode_color == "green") {
-        k1_led_test_mode_color = "red";
+      } else if (strcmp(k1_led_test_mode_color, "green") == 0) {
+        strcpy(k1_led_test_mode_color, "red");
         strip.setPixelColor(0, strip.Color(255, 0, 0));
         strip.show();
       }
@@ -284,34 +284,34 @@ void testHandlerFunction() {
     if ((currentState3 == LOW && lastState3 == HIGH)) {
       new_relay3_state = random(0, 2);
       updateRelays();
-      if (k3_led_test_mode_color == "red") {
-        k3_led_test_mode_color = "blue";
+      if (strcmp(k3_led_test_mode_color, "red") == 0) {
+        strcpy(k3_led_test_mode_color, "blue");
         strip.setPixelColor(1, strip.Color(0, 0, 255));
         strip.show();
-      } else if (k3_led_test_mode_color == "blue") {
-        k3_led_test_mode_color = "green";
+      } else if (strcmp(k3_led_test_mode_color, "blue") == 0) {
+        strcpy(k3_led_test_mode_color, "green");
         strip.setPixelColor(1, strip.Color(0, 255, 0));
         strip.show();
-      } else if (k3_led_test_mode_color == "green") {
-        k3_led_test_mode_color = "red";
+      } else if (strcmp(k3_led_test_mode_color, "green") == 0) {
+        strcpy(k3_led_test_mode_color, "red");
         strip.setPixelColor(1, strip.Color(255, 0, 0));
         strip.show();
       }
     }
-  } else if (k_type == "s1") {
+  } else if (strcmp(k_type, "s1") == 0) {
     if ((currentState2 == LOW && lastState2 == HIGH)) {
       new_relay2_state = random(0, 2);
       updateRelays();
-      if (k2_led_test_mode_color == "red") {
-        k2_led_test_mode_color = "blue";
+      if (strcmp(k2_led_test_mode_color, "red") == 0) {
+        strcpy(k2_led_test_mode_color, "blue");
         strip.setPixelColor(0, strip.Color(0, 0, 255));
         strip.show();
-      } else if (k2_led_test_mode_color == "blue") {
-        k2_led_test_mode_color = "green";
+      } else if (strcmp(k2_led_test_mode_color, "blue") == 0) {
+        strcpy(k2_led_test_mode_color, "green");
         strip.setPixelColor(0, strip.Color(0, 255, 0));
         strip.show();
-      } else if (k2_led_test_mode_color == "green") {
-        k2_led_test_mode_color = "red";
+      } else if (strcmp(k2_led_test_mode_color, "green") == 0) {
+        strcpy(k2_led_test_mode_color, "red");
         strip.setPixelColor(0, strip.Color(255, 0, 0));
         strip.show();
       }
@@ -322,19 +322,18 @@ void testHandlerFunction() {
   lastState3 = currentState3;
 }
 
-int readStringFromEEPROM(int addrOffset, String *strToRead) {
+int readStringFromEEPROM(int addrOffset, char *strToRead, size_t maxLen) {
   int newStrLen = EEPROM.read(addrOffset);
-  char data[newStrLen + 1];
+  if (newStrLen >= maxLen) newStrLen = maxLen - 1;
   for (int i = 0; i < newStrLen; i++) {
-    data[i] = EEPROM.read(addrOffset + 1 + i);
+    strToRead[i] = EEPROM.read(addrOffset + 1 + i);
   }
-  data[newStrLen] = '\0'; //
-  *strToRead = String(data);
-  return addrOffset + 1 + newStrLen;
+  strToRead[newStrLen] = '\0';
+  return addrOffset + 1 + EEPROM.read(addrOffset);
 }
 
-int writeStringToEEPROM(int addrOffset, const String &strToWrite) {
-  byte len = strToWrite.length();
+int writeStringToEEPROM(int addrOffset, const char *strToWrite) {
+  byte len = strlen(strToWrite);
   EEPROM.write(addrOffset, len);
   for (int i = 0; i < len; i++) {
     EEPROM.write(addrOffset + 1 + i, strToWrite[i]);
@@ -343,37 +342,44 @@ int writeStringToEEPROM(int addrOffset, const String &strToWrite) {
   return addrOffset + 1 + len;
 }
 
-void colorWipe(String color, String led_num, String k) {
-  String R = "";
-  String G = "";
-  String B = "";
-  String R_off = "";
-  String G_off = "";
-  String B_off = "";
-  String Turn = "R";
-  for (unsigned int i = 0; i < color.length(); i++) {
+void colorWipe(const char* color, const char* led_num, const char* k) {
+  char R[8] = "";
+  char G[8] = "";
+  char B[8] = "";
+  char R_off[8] = "";
+  char G_off[8] = "";
+  char B_off[8] = "";
+  int idx_R = 0, idx_G = 0, idx_B = 0, idx_R_off = 0, idx_G_off = 0, idx_B_off = 0;
+  const char* Turn = "R";
+  for (unsigned int i = 0; i < strlen(color); i++) {
     if (color[i] != ',') {
-      if (Turn == "R") {
-        R += color[i];
-      } else if (Turn == "G") {
-        G += color[i];
-      } else if (Turn == "B") {
-        B += color[i];
-      } else if (Turn == "R_off") {
-        R_off += color[i];
-      } else if (Turn == "G_off") {
-        G_off += color[i];
+      if (strcmp(Turn, "R") == 0) {
+        R[idx_R++] = color[i];
+        R[idx_R] = '\0';
+      } else if (strcmp(Turn, "G") == 0) {
+        G[idx_G++] = color[i];
+        G[idx_G] = '\0';
+      } else if (strcmp(Turn, "B") == 0) {
+        B[idx_B++] = color[i];
+        B[idx_B] = '\0';
+      } else if (strcmp(Turn, "R_off") == 0) {
+        R_off[idx_R_off++] = color[i];
+        R_off[idx_R_off] = '\0';
+      } else if (strcmp(Turn, "G_off") == 0) {
+        G_off[idx_G_off++] = color[i];
+        G_off[idx_G_off] = '\0';
       } else {
-        B_off += color[i];
+        B_off[idx_B_off++] = color[i];
+        B_off[idx_B_off] = '\0';
       }
     } else {
-      if (Turn == "R") {
+      if (strcmp(Turn, "R") == 0) {
         Turn = "G";
-      } else if (Turn == "G") {
+      } else if (strcmp(Turn, "G") == 0) {
         Turn = "B";
-      } else if (Turn == "B") {
+      } else if (strcmp(Turn, "B") == 0) {
         Turn = "R_off";
-      } else if (Turn == "R_off") {
+      } else if (strcmp(Turn, "R_off") == 0) {
         Turn = "G_off";
       } else {
         Turn = "B_off";
@@ -381,34 +387,41 @@ void colorWipe(String color, String led_num, String k) {
     }
   }
 
-  if (R != "" && G != "" && B != "" && R_off != "" && G_off != "" &&
-      B_off != "") {
-    if (k == "1") {
-      strip.setPixelColor(led_num.toInt(),
-                          strip.Color(R.toInt(), G.toInt(), B.toInt()));
+  if (strlen(R) > 0 && strlen(G) > 0 && strlen(B) > 0 && strlen(R_off) > 0 && strlen(G_off) > 0 &&
+      strlen(B_off) > 0) {
+    if (strcmp(k, "1") == 0) {
+      strip.setPixelColor(atoi(led_num),
+                          strip.Color(atoi(R), atoi(G), atoi(B)));
 
     } else {
       strip.setPixelColor(
-          led_num.toInt(),
-          strip.Color(R_off.toInt(), G_off.toInt(), B_off.toInt()));
+          atoi(led_num),
+          strip.Color(atoi(R_off), atoi(G_off), atoi(B_off)));
     }
     strip.show();
   }
 }
 
 void updateLEDs() {
+  char ledstate_str[2];
   switch (LED_COUNT) {
   case 1:
-    colorWipe(color2, "0", String(ledstate2));
+    snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate2);
+    colorWipe(color2, "0", ledstate_str);
     break;
   case 2:
-    colorWipe(color1, "0", String(ledstate1));
-    colorWipe(color3, "1", String(ledstate3));
+    snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate1);
+    colorWipe(color1, "0", ledstate_str);
+    snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate3);
+    colorWipe(color3, "1", ledstate_str);
     break;
   case 3:
-    colorWipe(color1, "0", String(ledstate1));
-    colorWipe(color2, "1", String(ledstate2));
-    colorWipe(color3, "2", String(ledstate3));
+    snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate1);
+    colorWipe(color1, "0", ledstate_str);
+    snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate2);
+    colorWipe(color2, "1", ledstate_str);
+    snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate3);
+    colorWipe(color3, "2", ledstate_str);
     break;
   }
 }
@@ -467,35 +480,34 @@ void rainbowCycle() {
 }
 
 void wifiScan(int n) {
-  String ssid;
   int32_t rssi;
   uint8_t encryptionType;
-  String bssid;
   int32_t w_channel;
   bool hidden;
-  String list = "";
+  char temp[256];
+
+  strcpy(wifilist, "[");
 
   for (int8_t i = 0; i < n; i++) {
-    ssid = WiFi.SSID(i);
+    String ssid = WiFi.SSID(i);
     encryptionType = WiFi.encryptionType(i);
     rssi = WiFi.RSSI(i);
     hidden = WiFi.isHidden(i);
     w_channel = WiFi.channel(i);
-    bssid = WiFi.BSSIDstr(i);
+    String bssid = WiFi.BSSIDstr(i);
+
     if (i != 0) {
-      list += ",";
+      strcat(wifilist, ",");
     }
-    list += "{\"ssid\":\"" + ssid + "\",\"encryptionType\":\"" +
-            encryptionType + "\",\"rssi\":\"" + rssi + "\",\"hidden\":\"" +
-            hidden + "\",\"w_channel\":\"" + w_channel + "\",\"bssid\":\"" +
-            bssid + "\"}";
+    snprintf(temp, sizeof(temp), "{\"ssid\":\"%s\",\"encryptionType\":\"%d\",\"rssi\":\"%d\",\"hidden\":\"%d\",\"w_channel\":\"%d\",\"bssid\":\"%s\"}",
+             ssid.c_str(), encryptionType, rssi, hidden, w_channel, bssid.c_str());
+    strcat(wifilist, temp);
   }
-  list = "[" + list + "]";
-  wifilist = list;
+  strcat(wifilist, "]");
 }
 
 void stript_brightness(int num) {
-  brightness = num;
+  snprintf(brightness, sizeof(brightness), "%d", num);
   for (int i = 0; i < LED_COUNT; i++) {
     strip.setBrightness(num);
     strip.show();
@@ -503,8 +515,8 @@ void stript_brightness(int num) {
   }
 }
 
-void updatingFirmwareLED(String state) {
-  if (state == "update") {
+void updatingFirmwareLED(const char* state) {
+  if (strcmp(state, "update") == 0) {
     for (int i = 0; i < LED_COUNT; i++) {
       if (i == CurrentRGB)
         strip.setPixelColor(i, strip.Color(66, 255, 160));
@@ -517,13 +529,13 @@ void updatingFirmwareLED(String state) {
       CurrentRGB++;
     strip.show();
 
-  } else if (state == "error") {
+  } else if (strcmp(state, "error") == 0) {
     CurrentRGB = 0;
     for (int i = 0; i < LED_COUNT; i++)
       strip.setPixelColor(i, strip.Color(255, 255, 0));
     strip.show();
     delay(2000);
-  } else if (state == "done") {
+  } else if (strcmp(state, "done") == 0) {
     CurrentRGB = 0;
     for (int i = 0; i < LED_COUNT; i++)
       strip.setPixelColor(i, strip.Color(204, 0, 204));
@@ -541,10 +553,10 @@ void ap_mode_data_reciver() {
     if (request->url() == "/getwifiscan/") {
       if (WiFi.status() == WL_CONNECTED)
         WiFi.disconnect();
-      if (wifilist == "-1")
+      if (strcmp(wifilist, "-1") == 0)
         request->send(503, "application/json",
                       "{\"data\":\"error happened while searching wifi\"}");
-      else if (wifilist == "0")
+      else if (strcmp(wifilist, "0") == 0)
         request->send(404, "application/json",
                       "{\"data\":\"can not connect to wifi\"}");
       else {
@@ -556,32 +568,39 @@ void ap_mode_data_reciver() {
         request->send(400, "application/json",
                       "{\"data\":\"can not connect to wifi\"}");
       else {
-        request->send(200, "application/json",
-                      "{\"k\":\"" + String(signup_status) + "\"}");
+        char response[64];
+        snprintf(response, sizeof(response), "{\"k\":\"%d\"}", signup_status);
+        request->send(200, "application/json", response);
         if (signup_status == 201)
           save_reset = true;
       }
     }
     if (request->url() == "/getdata/") {
       if (!index) {
-        String data;
-        for (size_t i = 0; i < len; i++) {
-          data += (char)message[i];
+        char data[512];
+        size_t data_idx = 0;
+        for (size_t i = 0; i < len && data_idx < sizeof(data) - 1; i++) {
+          data[data_idx++] = (char)message[i];
         }
+        data[data_idx] = '\0';
         DeserializationError error = deserializeJson(doc, data);
         if (error) {
           Serial.print("deserializeJson() failed: ");
           Serial.println(error.c_str());
           return;
         }
-        winame = String(doc["a"]);
-        wipass = String(doc["b"]);
-        code = String(doc["k"]);
+        strncpy(winame, doc["a"] | "", sizeof(winame) - 1);
+        winame[sizeof(winame) - 1] = '\0';
+        strncpy(wipass, doc["b"] | "", sizeof(wipass) - 1);
+        wipass[sizeof(wipass) - 1] = '\0';
+        strncpy(code, doc["k"] | "", sizeof(code) - 1);
+        code[sizeof(code) - 1] = '\0';
         // Serial.println(code);
-        if (winame != "null" && wipass != "null" && code != "null") {
+        if (strcmp(winame, "null") != 0 && strcmp(wipass, "null") != 0 && strcmp(code, "null") != 0) {
           ConnectToWifi = true;
-          request->send(200, "application/json",
-                        "{\"data\":\"" + k_type + "\"}");
+          char response[64];
+          snprintf(response, sizeof(response), "{\"data\":\"%s\"}", k_type);
+          request->send(200, "application/json", response);
         } else {
           request->send(400, "application/json", "{\"data\":\"wrong data\"}");
         }
@@ -608,7 +627,7 @@ void resetData() {
           EEPROM.write(i, 0);
         }
         EEPROM.commit();
-        brightness = brightness_level;
+        strcpy(brightness, brightness_level);
         int str1AddrOffset = writeStringToEEPROM(eepromOffset, "setup");
         int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
         int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
@@ -624,73 +643,91 @@ void resetData() {
   }
 }
 
-void mqttMessageHandler(String payload) {
+void mqttMessageHandler(const char* payload) {
   DeserializationError error = deserializeJson(doc, payload);
   if (error) {
     // Serial.print("deserializeJson() failed: ");
     // Serial.println(error.c_str());
     return;
   }
-  String req = doc["req"];
-  String updatefirmware = doc[snumber.substring(0, 5)];
-  String k1 = doc["k1"];
-  String k2 = doc["k2"];
-  String k3 = doc["k3"];
-  String k1_color = doc["k1_color"];
-  String k2_color = doc["k2_color"];
-  String k3_color = doc["k3_color"];
-  String brightness1 = doc["brightness"];
-  String child_lock = doc["child_lock"];
-  if (updatefirmware != "null") {
-    updatefirmware.replace("\"", "");
-    update_url = updatefirmware;
+  const char* req = doc["req"] | "null";
+  char snumber_key[6];
+  strncpy(snumber_key, snumber, 5);
+  snumber_key[5] = '\0';
+  const char* updatefirmware = doc[snumber_key] | "null";
+  const char* k1 = doc["k1"] | "null";
+  const char* k2 = doc["k2"] | "null";
+  const char* k3 = doc["k3"] | "null";
+  const char* k1_color = doc["k1_color"] | "null";
+  const char* k2_color = doc["k2_color"] | "null";
+  const char* k3_color = doc["k3_color"] | "null";
+  const char* brightness1 = doc["brightness"] | "null";
+  const char* child_lock = doc["child_lock"] | "null";
+  if (strcmp(updatefirmware, "null") != 0) {
+    strncpy(update_url, updatefirmware, sizeof(update_url) - 1);
+    update_url[sizeof(update_url) - 1] = '\0';
+    // Remove quotes
+    char* p = update_url;
+    while (*p) {
+      if (*p == '\"') {
+        memmove(p, p + 1, strlen(p));
+      } else {
+        p++;
+      }
+    }
     update_os = true;
   }
-  if (req != "null")
-    if (req == "ver")
+  if (strcmp(req, "null") != 0)
+    if (strcmp(req, "ver") == 0)
       send_ver = true;
-  if (child_lock != "null")
-    lock = child_lock;
-  if (k1_color != "null" && color1 != k1_color) {
-    color1 = k1_color;
+  if (strcmp(child_lock, "null") != 0)
+    strncpy(lock, child_lock, sizeof(lock) - 1);
+  if (strcmp(k1_color, "null") != 0 && strcmp(color1, k1_color) != 0) {
+    strncpy(color1, k1_color, sizeof(color1) - 1);
+    color1[sizeof(color1) - 1] = '\0';
     updateLEDs();
   }
-  if (k2_color != "null" && color2 != k2_color) {
-    color2 = k2_color;
+  if (strcmp(k2_color, "null") != 0 && strcmp(color2, k2_color) != 0) {
+    strncpy(color2, k2_color, sizeof(color2) - 1);
+    color2[sizeof(color2) - 1] = '\0';
     updateLEDs();
   }
-  if (k3_color != "null" && color3 != k3_color) {
-    color3 = k3_color;
+  if (strcmp(k3_color, "null") != 0 && strcmp(color3, k3_color) != 0) {
+    strncpy(color3, k3_color, sizeof(color3) - 1);
+    color3[sizeof(color3) - 1] = '\0';
     updateLEDs();
   }
-  if ((k1 == "0" && ledstate1 == HIGH) || (k1 == "1" && ledstate1 == LOW)) {
-    ledstate1 = k1.toInt();
+  if ((strcmp(k1, "0") == 0 && ledstate1 == HIGH) || (strcmp(k1, "1") == 0 && ledstate1 == LOW)) {
+    ledstate1 = atoi(k1);
     new_relay1_state = ledstate1;
     updateLEDs();
   }
-  if ((k2 == "0" && ledstate2 == HIGH) || (k2 == "1" && ledstate2 == LOW)) {
-    ledstate2 = k2.toInt();
+  if ((strcmp(k2, "0") == 0 && ledstate2 == HIGH) || (strcmp(k2, "1") == 0 && ledstate2 == LOW)) {
+    ledstate2 = atoi(k2);
     new_relay2_state = ledstate2;
     updateLEDs();
   }
-  if ((k3 == "0" && ledstate3 == HIGH) || (k3 == "1" && ledstate3 == LOW)) {
-    ledstate3 = k3.toInt();
+  if ((strcmp(k3, "0") == 0 && ledstate3 == HIGH) || (strcmp(k3, "1") == 0 && ledstate3 == LOW)) {
+    ledstate3 = atoi(k3);
     new_relay3_state = ledstate3;
     updateLEDs();
   }
-  if (brightness1 != "null" && brightness != brightness1) {
-    brightness = brightness1;
-    stript_brightness(brightness.toInt());
+  if (strcmp(brightness1, "null") != 0 && strcmp(brightness, brightness1) != 0) {
+    strncpy(brightness, brightness1, sizeof(brightness) - 1);
+    brightness[sizeof(brightness) - 1] = '\0';
+    stript_brightness(atoi(brightness));
   }
 }
 
 void MQTT_Message_Publisher() {
   if (post == HIGH && websocketclient.isConnected() &&
       !is_checking_internet_connection && is_internet_available) {
-    if (mqtt.isConnected())
-      mqtt.publish(topic, "{\"k1\":\"" + String(ledstate1) + "\",\"k2\":\"" +
-                              String(ledstate2) + "\",\"k3\":\"" +
-                              String(ledstate3) + "\"}");
+    if (mqtt.isConnected()) {
+      char msg[128];
+      snprintf(msg, sizeof(msg), "{\"k1\":\"%d\",\"k2\":\"%d\",\"k3\":\"%d\"}",
+               ledstate1, ledstate2, ledstate3);
+      mqtt.publish(topic, msg);
+    }
     post = LOW;
   } else {
     lastTimePost = millis();
@@ -702,7 +739,7 @@ void MQTT_Subscriber() {
       is_internet_available) {
     if (mqtt.isConnected()) {
       mqtt.subscribe(topic, [](const String &payload, const size_t size) {
-        mqttMessageHandler(payload);
+        mqttMessageHandler(payload.c_str());
       });
       subscribed = true;
     }
@@ -770,7 +807,9 @@ void MQTT_LOOP() {
       mqtt.update();
       MQTT_Connected = true;
       if (send_ver) {
-        mqtt.publish(topic, "{\"version\":\"" + firmware + "\"}");
+        char ver_msg[128];
+        snprintf(ver_msg, sizeof(ver_msg), "{\"version\":\"%s\"}", firmware);
+        mqtt.publish(topic, ver_msg);
         send_ver = false;
       }
       if (!subscribed)
@@ -817,9 +856,10 @@ void update_firmware() {
     ESPhttpUpdate.onProgress(update_progress);
     ESPhttpUpdate.onError(update_error);
     ESPhttpUpdate.rebootOnUpdate(true);
-    ESPhttpUpdate.update(update_client,
-                         serverName + "update/" + update_url + "/");
-    // Serial.println(serverName + "/update/" + update_url + "/");
+    char update_full_url[512];
+    snprintf(update_full_url, sizeof(update_full_url), "%supdate/%s/", serverName, update_url);
+    ESPhttpUpdate.update(update_client, update_full_url);
+    // Serial.println(update_full_url);
   }
 }
 
@@ -838,7 +878,7 @@ void reset_data_test_mode() {
         EEPROM.write(i, 0);
       }
       EEPROM.commit();
-      brightness = brightness_level;
+      strcpy(brightness, brightness_level);
       int str1AddrOffset = writeStringToEEPROM(eepromOffset, "setup");
       int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
       int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
@@ -858,7 +898,7 @@ void save_reset_EEROM() {
     EEPROM.write(i, 0);
   }
   EEPROM.commit();
-  brightness = brightness_level;
+  strcpy(brightness, brightness_level);
   int str1AddrOffset = writeStringToEEPROM(eepromOffset, "nor");
   int str2AddrOffset = writeStringToEEPROM(str1AddrOffset, pass);
   int str3AddrOffset = writeStringToEEPROM(str2AddrOffset, topic);
@@ -868,20 +908,20 @@ void save_reset_EEROM() {
 }
 
 void getter() {
-  int newStr1AddrOffset = readStringFromEEPROM(eepromOffset, &condition);
-  int newStr2AddrOffset = readStringFromEEPROM(newStr1AddrOffset, &pass);
-  int newStr3AddrOffset = readStringFromEEPROM(newStr2AddrOffset, &topic);
-  int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, &winame);
-  readStringFromEEPROM(newStr4AddrOffset, &wipass);
-  if (condition == "nor") {
+  int newStr1AddrOffset = readStringFromEEPROM(eepromOffset, condition, sizeof(condition));
+  int newStr2AddrOffset = readStringFromEEPROM(newStr1AddrOffset, pass, sizeof(pass));
+  int newStr3AddrOffset = readStringFromEEPROM(newStr2AddrOffset, topic, sizeof(topic));
+  int newStr4AddrOffset = readStringFromEEPROM(newStr3AddrOffset, winame, sizeof(winame));
+  readStringFromEEPROM(newStr4AddrOffset, wipass, sizeof(wipass));
+  if (strcmp(condition, "nor") == 0) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(winame, wipass);
-    brightness_level = brightness;
-    strip.setBrightness(brightness_level.toInt());
+    strcpy(brightness_level, brightness);
+    strip.setBrightness(atoi(brightness_level));
 
     updateLEDs();
     MQTT_Initialize();
-  } else if (condition == "setup") {
+  } else if (strcmp(condition, "setup") == 0) {
     strip.setBrightness(100);
     strip.show();
 
@@ -910,27 +950,46 @@ void getter() {
 
 void signup_key() {
   client.setInsecure();
-  https.begin(client, serverName + "signup/");
+  char signup_url[256];
+  snprintf(signup_url, sizeof(signup_url), "%ssignup/", serverName);
+  https.begin(client, signup_url);
   https.addHeader("Content-Type", "application/json");
   int httpResponseCode;
-  wifi_mac.replace(":", "");
-  httpResponseCode = https.POST(
-      "{\"chip_id\":\"" + String(ESP.getChipId()) + "\" ,\"flash_id\":\"" +
-      String(ESP.getFlashChipId()) + "\",\"k_type\":\"" + k_type +
-      "\",\"mac\":\"" + wifi_mac + "\" ,\"code\":\"" + code + "\"}");
+
+  // Remove colons from wifi_mac
+  char* src = wifi_mac;
+  char* dst = wifi_mac;
+  while (*src) {
+    if (*src != ':') {
+      *dst++ = *src;
+    }
+    src++;
+  }
+  *dst = '\0';
+
+  char post_data[512];
+  snprintf(post_data, sizeof(post_data),
+           "{\"chip_id\":\"%u\",\"flash_id\":\"%u\",\"k_type\":\"%s\",\"mac\":\"%s\",\"code\":\"%s\"}",
+           ESP.getChipId(), ESP.getFlashChipId(), k_type, wifi_mac, code);
+  httpResponseCode = https.POST(post_data);
+
   if (httpResponseCode == 201) {
-    const String &payload = https.getString();
+    String payload = https.getString();
     DeserializationError error = deserializeJson(doc, payload);
     if (error) {
       // Serial.print("deserializeJson() failed: ");
       // Serial.println(error.c_str());
       return;
     }
-    topic = String(doc["t"]);
-    pass = String(doc["p"]);
+    strncpy(topic, doc["t"] | "", sizeof(topic) - 1);
+    topic[sizeof(topic) - 1] = '\0';
+    strncpy(pass, doc["p"] | "", sizeof(pass) - 1);
+    pass[sizeof(pass) - 1] = '\0';
     run_signup = false;
   }
-  signup_response = https.getString();
+  String resp = https.getString();
+  strncpy(signup_response, resp.c_str(), sizeof(signup_response) - 1);
+  signup_response[sizeof(signup_response) - 1] = '\0';
   signup_status = httpResponseCode;
   https.end();
 }
@@ -947,20 +1006,55 @@ void setup() {
   digitalWrite(relay1, LOW);
   digitalWrite(relay2, LOW);
   digitalWrite(relay3, LOW);
-  wifi_mac.replace(":", "");
-  user = wifi_mac.substring(0, 5) + ESP.getFlashChipId();
-  user.replace(":", "");
-  snumber.replace(":", "");
+
+  // Initialize wifi_mac
+  String mac_str = WiFi.macAddress();
+  strncpy(wifi_mac, mac_str.c_str(), sizeof(wifi_mac) - 1);
+  wifi_mac[sizeof(wifi_mac) - 1] = '\0';
+
+  // Initialize snumber
+  String snumber_str = WiFi.macAddress() + String(ESP.getChipId()) + String(ESP.getFlashChipId());
+  strncpy(snumber, snumber_str.c_str(), sizeof(snumber) - 1);
+  snumber[sizeof(snumber) - 1] = '\0';
+
+  // Remove colons from wifi_mac
+  char* src = wifi_mac;
+  char* dst = wifi_mac;
+  while (*src) {
+    if (*src != ':') {
+      *dst++ = *src;
+    }
+    src++;
+  }
+  *dst = '\0';
+
+  // Initialize user (first 5 chars of wifi_mac + flash_id)
+  snprintf(user, sizeof(user), "%.5s%u", wifi_mac, ESP.getFlashChipId());
+
+  // Remove colons from snumber
+  src = snumber;
+  dst = snumber;
+  while (*src) {
+    if (*src != ':') {
+      *dst++ = *src;
+    }
+    src++;
+  }
+  *dst = '\0';
+
+  // Initialize client_id
+  snprintf(client_id, sizeof(client_id), "%u", ESP.getChipId());
+
   WiFi.softAPConfig(local_IP, gateway, subnet);
   pinMode(SENSOR_PIN1, INPUT);
   pinMode(SENSOR_PIN2, INPUT);
   pinMode(SENSOR_PIN3, INPUT);
   EEPROM.begin(512);
-  if (k_type == "s3")
+  if (strcmp(k_type, "s3") == 0)
     reset_pin = SENSOR_PIN2;
-  else if (k_type == "s2")
+  else if (strcmp(k_type, "s2") == 0)
     reset_pin = SENSOR_PIN1;
-  else if (k_type == "s1")
+  else if (strcmp(k_type, "s1") == 0)
     reset_pin = SENSOR_PIN2;
   Serial.begin(9600);
   client.setInsecure();
@@ -970,11 +1064,11 @@ void setup() {
 void loop() {
 
   current_millis = millis();
-  if (lock == "1" && is_showing_lock_animation)
+  if (strcmp(lock, "1") == 0 && is_showing_lock_animation)
     touchSwitchLockAnimation();
 
   updateRelays();
-  if (condition == "nor") {
+  if (strcmp(condition, "nor") == 0) {
     resetData();
 
     if (WiFi.status() == WL_CONNECTED) {
@@ -983,8 +1077,8 @@ void loop() {
       MQTT_Message_Publisher();
     } else {
       notConnectedToWifiAnimation();
-      if (lock == "1")
-        lock = "0";
+      if (strcmp(lock, "1") == 0)
+        strcpy(lock, "0");
 
       if ((millis() - lastTime) > 60000 ||
           WiFi.getSleepMode() != WIFI_NONE_SLEEP) {
@@ -1000,9 +1094,9 @@ void loop() {
     currentState2 = digitalRead(SENSOR_PIN2);
     currentState3 = digitalRead(SENSOR_PIN3);
     if (lastState1 == HIGH && currentState1 == LOW) {
-      if (lock == "1" && !is_showing_lock_animation) {
+      if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
         is_showing_lock_animation = true;
-      } else if (lock == "0") {
+      } else if (strcmp(lock, "0") == 0) {
         if (ledstate1 == LOW) {
           new_relay1_state = HIGH;
           ledstate1 = HIGH;
@@ -1017,9 +1111,9 @@ void loop() {
       }
     }
     if (lastState2 == HIGH && currentState2 == LOW) {
-      if (lock == "1" && !is_showing_lock_animation) {
+      if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
         is_showing_lock_animation = true;
-      } else if (lock == "0") {
+      } else if (strcmp(lock, "0") == 0) {
         if (ledstate2 == LOW) {
           new_relay2_state = HIGH;
           ledstate2 = HIGH;
@@ -1034,9 +1128,9 @@ void loop() {
       }
     }
     if (lastState3 == HIGH && currentState3 == LOW) {
-      if (lock == "1" && !is_showing_lock_animation) {
+      if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
         is_showing_lock_animation = true;
-      } else if (lock == "0") {
+      } else if (strcmp(lock, "0") == 0) {
         if (ledstate3 == LOW) {
           new_relay3_state = HIGH;
           ledstate3 = HIGH;
@@ -1054,7 +1148,7 @@ void loop() {
     lastState2 = currentState2;
     lastState3 = currentState3;
 
-  } else if (condition == "setup") {
+  } else if (strcmp(condition, "setup") == 0) {
     rainbow();
     if (WiFi.status() == WL_CONNECTED && run_signup &&
         (millis() - lastTime) > 5000) {

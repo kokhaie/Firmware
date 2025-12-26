@@ -119,6 +119,7 @@ static unsigned long lastLockAnimationUpdate = 0;
 static unsigned long lastNotConnectedToWifiAnimationUpdate = 0;
 static int lockAnimationStep = 0;
 int notConnectedToWifiAnimationFadeAmount = 5;
+int notConnectedToWifiAnimationBrightness = 50; // Separate variable for animation
 
 void touchSwitchLockAnimation() {
   if (current_millis - lastLockAnimationUpdate >= 100) {
@@ -140,12 +141,11 @@ void notConnectedToWifiAnimation() {
   if (current_millis - lastNotConnectedToWifiAnimationUpdate >= 10) {
     lastNotConnectedToWifiAnimationUpdate = current_millis;
 
-  int bright_val = atoi(brightness) + notConnectedToWifiAnimationFadeAmount;
-  snprintf(brightness, sizeof(brightness), "%d", bright_val);
-  if (bright_val <= 10 || bright_val >= 100) {
+  notConnectedToWifiAnimationBrightness += notConnectedToWifiAnimationFadeAmount;
+  if (notConnectedToWifiAnimationBrightness <= 10 || notConnectedToWifiAnimationBrightness >= 100) {
     notConnectedToWifiAnimationFadeAmount = -notConnectedToWifiAnimationFadeAmount;
   }
-  strip.setBrightness(bright_val);
+  strip.setBrightness(notConnectedToWifiAnimationBrightness);
   strip.show();
   }
 }
@@ -485,23 +485,43 @@ void wifiScan(int n) {
   int32_t w_channel;
   bool hidden;
   char temp[256];
+  char ssid[33];  // Max SSID length is 32 + null terminator
+  char bssid[18]; // MAC address format XX:XX:XX:XX:XX:XX + null
 
   strcpy(wifilist, "[");
+  size_t wifilist_len = 1; // Track current length
 
   for (int8_t i = 0; i < n; i++) {
-    String ssid = WiFi.SSID(i);
+    // Get SSID safely
+    String ssid_str = WiFi.SSID(i);
+    strncpy(ssid, ssid_str.c_str(), sizeof(ssid) - 1);
+    ssid[sizeof(ssid) - 1] = '\0';
+
+    // Get BSSID safely
+    String bssid_str = WiFi.BSSIDstr(i);
+    strncpy(bssid, bssid_str.c_str(), sizeof(bssid) - 1);
+    bssid[sizeof(bssid) - 1] = '\0';
+
     encryptionType = WiFi.encryptionType(i);
     rssi = WiFi.RSSI(i);
     hidden = WiFi.isHidden(i);
     w_channel = WiFi.channel(i);
-    String bssid = WiFi.BSSIDstr(i);
 
     if (i != 0) {
+      // Check if we have space for comma
+      if (wifilist_len + 1 >= sizeof(wifilist)) break;
       strcat(wifilist, ",");
+      wifilist_len++;
     }
+
     snprintf(temp, sizeof(temp), "{\"ssid\":\"%s\",\"encryptionType\":\"%d\",\"rssi\":\"%d\",\"hidden\":\"%d\",\"w_channel\":\"%d\",\"bssid\":\"%s\"}",
-             ssid.c_str(), encryptionType, rssi, hidden, w_channel, bssid.c_str());
+             ssid, encryptionType, rssi, hidden, w_channel, bssid);
+
+    // Check if we have space for this entry + closing bracket
+    if (wifilist_len + strlen(temp) + 2 >= sizeof(wifilist)) break;
+
     strcat(wifilist, temp);
+    wifilist_len += strlen(temp);
   }
   strcat(wifilist, "]");
 }
@@ -577,18 +597,28 @@ void ap_mode_data_reciver() {
     }
     if (request->url() == "/getdata/") {
       if (!index) {
+        // Only process if the payload is reasonable size
+        if (len > 512) {
+          request->send(413, "application/json", "{\"data\":\"payload too large\"}");
+          return;
+        }
+
         char data[512];
         size_t data_idx = 0;
+        // Copy with bounds checking (already present, but now with size validation)
         for (size_t i = 0; i < len && data_idx < sizeof(data) - 1; i++) {
           data[data_idx++] = (char)message[i];
         }
         data[data_idx] = '\0';
+
         DeserializationError error = deserializeJson(doc, data);
         if (error) {
           Serial.print("deserializeJson() failed: ");
           Serial.println(error.c_str());
+          request->send(400, "application/json", "{\"data\":\"invalid json\"}");
           return;
         }
+
         strncpy(winame, doc["a"] | "", sizeof(winame) - 1);
         winame[sizeof(winame) - 1] = '\0';
         strncpy(wipass, doc["b"] | "", sizeof(wipass) - 1);

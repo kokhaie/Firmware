@@ -345,60 +345,18 @@ int writeStringToEEPROM(int addrOffset, const char *strToWrite) {
 }
 
 void colorWipe(const char* color, const char* led_num, const char* k) {
-  char R[8] = "";
-  char G[8] = "";
-  char B[8] = "";
-  char R_off[8] = "";
-  char G_off[8] = "";
-  char B_off[8] = "";
-  int idx_R = 0, idx_G = 0, idx_B = 0, idx_R_off = 0, idx_G_off = 0, idx_B_off = 0;
-  const char* Turn = "R";
-  for (unsigned int i = 0; i < strlen(color); i++) {
-    if (color[i] != ',') {
-      if (strcmp(Turn, "R") == 0) {
-        R[idx_R++] = color[i];
-        R[idx_R] = '\0';
-      } else if (strcmp(Turn, "G") == 0) {
-        G[idx_G++] = color[i];
-        G[idx_G] = '\0';
-      } else if (strcmp(Turn, "B") == 0) {
-        B[idx_B++] = color[i];
-        B[idx_B] = '\0';
-      } else if (strcmp(Turn, "R_off") == 0) {
-        R_off[idx_R_off++] = color[i];
-        R_off[idx_R_off] = '\0';
-      } else if (strcmp(Turn, "G_off") == 0) {
-        G_off[idx_G_off++] = color[i];
-        G_off[idx_G_off] = '\0';
-      } else {
-        B_off[idx_B_off++] = color[i];
-        B_off[idx_B_off] = '\0';
-      }
-    } else {
-      if (strcmp(Turn, "R") == 0) {
-        Turn = "G";
-      } else if (strcmp(Turn, "G") == 0) {
-        Turn = "B";
-      } else if (strcmp(Turn, "B") == 0) {
-        Turn = "R_off";
-      } else if (strcmp(Turn, "R_off") == 0) {
-        Turn = "G_off";
-      } else {
-        Turn = "B_off";
-      }
-    }
-  }
+  int R, G, B, R_off, G_off, B_off;
 
-  if (strlen(R) > 0 && strlen(G) > 0 && strlen(B) > 0 && strlen(R_off) > 0 && strlen(G_off) > 0 &&
-      strlen(B_off) > 0) {
+  // Parse all 6 comma-separated integers efficiently with sscanf
+  // Format: "R,G,B,R_off,G_off,B_off"
+  int parsed = sscanf(color, "%d,%d,%d,%d,%d,%d", &R, &G, &B, &R_off, &G_off, &B_off);
+
+  // Only proceed if all 6 values were successfully parsed
+  if (parsed == 6) {
     if (strcmp(k, "1") == 0) {
-      strip.setPixelColor(atoi(led_num),
-                          strip.Color(atoi(R), atoi(G), atoi(B)));
-
+      strip.setPixelColor(atoi(led_num), strip.Color(R, G, B));
     } else {
-      strip.setPixelColor(
-          atoi(led_num),
-          strip.Color(atoi(R_off), atoi(G_off), atoi(B_off)));
+      strip.setPixelColor(atoi(led_num), strip.Color(R_off, G_off, B_off));
     }
     strip.show();
   }

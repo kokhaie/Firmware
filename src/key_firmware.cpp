@@ -41,6 +41,7 @@ const int WEBSOCKET_RECONNECT_INTERVAL = 10000;
 const int SIGNUP_RETRY_DELAY = 5000;
 const int NETWORK_SCAN_INTERVAL = 10000;
 const int FIRMWARE_UPDATE_DELAY = 2000;
+const int WATCHDOG_TIMEOUT_MS = 8000; // 8 second watchdog timeout
 bool save_reset = false;
 bool run_mqtt_connection = false;
 bool connecting = false;
@@ -422,14 +423,14 @@ void wifiScan(int n) {
   size_t wifilist_len = 1; // Track current length
 
   for (int8_t i = 0; i < n; i++) {
-    // Get SSID safely
-    String ssid_str = WiFi.SSID(i);
-    strncpy(ssid, ssid_str.c_str(), sizeof(ssid) - 1);
+    // Get SSID safely - avoid String to prevent heap fragmentation
+    const char* ssid_cstr = WiFi.SSID(i).c_str();
+    strncpy(ssid, ssid_cstr, sizeof(ssid) - 1);
     ssid[sizeof(ssid) - 1] = '\0';
 
-    // Get BSSID safely
-    String bssid_str = WiFi.BSSIDstr(i);
-    strncpy(bssid, bssid_str.c_str(), sizeof(bssid) - 1);
+    // Get BSSID safely - avoid String to prevent heap fragmentation
+    const char* bssid_cstr = WiFi.BSSIDstr(i).c_str();
+    strncpy(bssid, bssid_cstr, sizeof(bssid) - 1);
     bssid[sizeof(bssid) - 1] = '\0';
 
     encryptionType = WiFi.encryptionType(i);
@@ -795,6 +796,7 @@ void update_firmware() {
     mqtt.disconnect();
     websocketclient.disconnect();
     while (websocketclient.isConnected() || mqtt.isConnected()) {
+      ESP.wdtFeed(); // Feed watchdog during blocking wait
       delay(10);
     }
     WiFiClientSecure update_client;
@@ -885,6 +887,7 @@ void getter() {
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifi_ssid_test_mode, wifi_password_test_mode);
     while (WiFi.status() != WL_CONNECTED) {
+      ESP.wdtFeed(); // Feed watchdog during blocking wait
       delay(100);
     }
     delay(30);
@@ -921,8 +924,12 @@ void signup_key() {
   httpResponseCode = https.POST(post_data);
 
   if (httpResponseCode == 201) {
-    String payload = https.getString();
-    DeserializationError error = deserializeJson(doc, payload);
+    // Get response directly to buffer - avoid String to prevent heap fragmentation
+    int len = https.getSize();
+    if (len > 0 && len < sizeof(signup_response)) {
+      https.getString().toCharArray(signup_response, sizeof(signup_response));
+    }
+    DeserializationError error = deserializeJson(doc, signup_response);
     if (error) {
       return;
     }
@@ -931,10 +938,12 @@ void signup_key() {
     strncpy(pass, doc["p"] | "", sizeof(pass) - 1);
     pass[sizeof(pass) - 1] = '\0';
     run_signup = false;
+  } else {
+    // Get error response - avoid String to prevent heap fragmentation
+    const char* resp_cstr = https.getString().c_str();
+    strncpy(signup_response, resp_cstr, sizeof(signup_response) - 1);
+    signup_response[sizeof(signup_response) - 1] = '\0';
   }
-  String resp = https.getString();
-  strncpy(signup_response, resp.c_str(), sizeof(signup_response) - 1);
-  signup_response[sizeof(signup_response) - 1] = '\0';
   signup_status = httpResponseCode;
   https.end();
 }
@@ -952,15 +961,14 @@ void setup() {
   digitalWrite(relay2, LOW);
   digitalWrite(relay3, LOW);
 
-  // Initialize wifi_mac
-  String mac_str = WiFi.macAddress();
-  strncpy(wifi_mac, mac_str.c_str(), sizeof(wifi_mac) - 1);
+  // Initialize wifi_mac - avoid String to prevent heap fragmentation
+  const char* mac_cstr = WiFi.macAddress().c_str();
+  strncpy(wifi_mac, mac_cstr, sizeof(wifi_mac) - 1);
   wifi_mac[sizeof(wifi_mac) - 1] = '\0';
 
-  // Initialize snumber
-  String snumber_str = WiFi.macAddress() + String(ESP.getChipId()) + String(ESP.getFlashChipId());
-  strncpy(snumber, snumber_str.c_str(), sizeof(snumber) - 1);
-  snumber[sizeof(snumber) - 1] = '\0';
+  // Initialize snumber - avoid String to prevent heap fragmentation
+  snprintf(snumber, sizeof(snumber), "%s%u%u",
+           wifi_mac, ESP.getChipId(), ESP.getFlashChipId());
 
   // Remove colons from wifi_mac
   char* src = wifi_mac;
@@ -1003,10 +1011,16 @@ void setup() {
     reset_pin = SENSOR_PIN2;
   Serial.begin(9600);
   client.setInsecure();
+
+  // Enable watchdog timer for protection against hangs
+  ESP.wdtEnable(WATCHDOG_TIMEOUT_MS);
+
   getter();
 }
 
 void loop() {
+  // Feed watchdog timer to prevent system reset
+  ESP.wdtFeed();
 
   current_millis = millis();
   if (strcmp(lock, "1") == 0 && is_showing_lock_animation)

@@ -39,6 +39,7 @@ const int WEBSOCKET_RECONNECT_INTERVAL = 10000;
 const int SIGNUP_RETRY_DELAY = 5000;
 const int FIRMWARE_UPDATE_DELAY = 2000;
 const int WATCHDOG_TIMEOUT_MS = 8000; // 8 second watchdog timeout
+const int HTTP_TIMEOUT_MS = 10000; // 10 second HTTP request timeout
 bool save_reset = false;
 bool run_mqtt_connection = false;
 bool connecting = false;
@@ -49,6 +50,8 @@ unsigned long last_internet_check = 0;
 const int INTERNET_CHECK_INTERVAL = 30000; // Check every 30 seconds when disconnected
 unsigned long test_mode_wifi_start = 0;
 const int TEST_MODE_WIFI_TIMEOUT = 20000; // 20 second timeout for test mode WiFi connection
+unsigned long wifi_connection_start = 0;
+const int WIFI_CONNECTION_TIMEOUT = 30000; // 30 second timeout for WiFi connection
 bool ConnectToWifi = false;
 bool update_os = false;
 bool run_signup = false;
@@ -98,7 +101,8 @@ char lock[2] = "0";
 char mqtt_request[256];
 char brightness[8] = "50";
 char brightness_level[8] = "100";
-char wifilist[1024];
+char* wifilist = nullptr; // Dynamic allocation to save memory
+const int WIFILIST_SIZE = 1024;
 char condition[16];
 char winame[64];
 char code[32];
@@ -203,51 +207,57 @@ void updateRelays() {
   if (new_relay1_state != -1 || new_relay2_state != -1 ||
       new_relay3_state != -1) {
     if (millis() - last_triggered_relay > relay_trigger_delay) {
+      bool updated = false;
+
       if (strcmp(k_type, "s3") == 0) {
+        // Update all pending relays at once for s3 type
         if (new_relay1_state != -1 &&
             (new_relay1_state == 0 || new_relay1_state == 1)) {
           digitalWrite(relay1, new_relay1_state);
           new_relay1_state = -1;
-          last_triggered_relay = millis();
-          return;
-        } else if (new_relay2_state != -1 &&
-                   (new_relay2_state == 0 || new_relay2_state == 1)) {
+          updated = true;
+        }
+        if (new_relay2_state != -1 &&
+            (new_relay2_state == 0 || new_relay2_state == 1)) {
           digitalWrite(relay2, new_relay2_state);
           new_relay2_state = -1;
-          last_triggered_relay = millis();
-          return;
-        } else if (new_relay3_state != -1 &&
-                   (new_relay3_state == 0 || new_relay3_state == 1)) {
+          updated = true;
+        }
+        if (new_relay3_state != -1 &&
+            (new_relay3_state == 0 || new_relay3_state == 1)) {
           digitalWrite(relay3, new_relay3_state);
           new_relay3_state = -1;
-          last_triggered_relay = millis();
-          return;
+          updated = true;
         }
       } else if (strcmp(k_type, "s2") == 0) {
+        // s2 type only uses relay1 and relay3
         new_relay2_state = -1;
         if (new_relay1_state != -1 &&
             (new_relay1_state == 0 || new_relay1_state == 1)) {
           digitalWrite(relay1, new_relay1_state);
           new_relay1_state = -1;
-          last_triggered_relay = millis();
-          return;
-        } else if (new_relay3_state != -1 &&
-                   (new_relay3_state == 0 || new_relay3_state == 1)) {
+          updated = true;
+        }
+        if (new_relay3_state != -1 &&
+            (new_relay3_state == 0 || new_relay3_state == 1)) {
           digitalWrite(relay3, new_relay3_state);
           new_relay3_state = -1;
-          last_triggered_relay = millis();
-          return;
+          updated = true;
         }
       } else if (strcmp(k_type, "s1") == 0) {
+        // s1 type only uses relay2
         new_relay1_state = -1;
         new_relay3_state = -1;
         if (new_relay2_state != -1 &&
             (new_relay2_state == 0 || new_relay2_state == 1)) {
           digitalWrite(relay2, new_relay2_state);
           new_relay2_state = -1;
-          last_triggered_relay = millis();
-          return;
+          updated = true;
         }
+      }
+
+      if (updated) {
+        last_triggered_relay = millis();
       }
     }
   }
@@ -414,6 +424,14 @@ void rainbowCycle() {
 }
 
 void wifiScan(int n) {
+  // Ensure wifilist is allocated
+  if (!wifilist) {
+    wifilist = (char*)malloc(WIFILIST_SIZE);
+    if (!wifilist) {
+      return; // Allocation failed
+    }
+  }
+
   int32_t rssi;
   uint8_t encryptionType;
   int32_t w_channel;
@@ -443,7 +461,7 @@ void wifiScan(int n) {
 
     if (i != 0) {
       // Check if we have space for comma
-      if (wifilist_len + 1 >= sizeof(wifilist)) break;
+      if (wifilist_len + 1 >= WIFILIST_SIZE) break;
       strcat(wifilist, ",");
       wifilist_len++;
     }
@@ -452,7 +470,7 @@ void wifiScan(int n) {
              ssid, encryptionType, rssi, hidden, w_channel, bssid);
 
     // Check if we have space for this entry + closing bracket
-    if (wifilist_len + strlen(temp) + 2 >= sizeof(wifilist)) break;
+    if (wifilist_len + strlen(temp) + 2 >= WIFILIST_SIZE) break;
 
     strcat(wifilist, temp);
     wifilist_len += strlen(temp);
@@ -497,6 +515,15 @@ void updatingFirmwareLED(const char* state) {
 }
 
 void ap_mode_data_reciver() {
+  // Allocate wifilist buffer for setup mode
+  if (!wifilist) {
+    wifilist = (char*)malloc(WIFILIST_SIZE);
+    if (!wifilist) {
+      return; // Allocation failed - cannot proceed
+    }
+    strcpy(wifilist, "0"); // Initialize
+  }
+
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(ap_ssid, ap_password);
 
@@ -508,10 +535,12 @@ void ap_mode_data_reciver() {
         wifi_scan_requested = true;
         if (WiFi.status() == WL_CONNECTED)
           WiFi.disconnect();
-        strcpy(wifilist, "0"); // Reset list
+        if (wifilist) strcpy(wifilist, "0"); // Reset list
       }
 
-      if (strcmp(wifilist, "-1") == 0)
+      if (!wifilist) {
+        request->send(500, "application/json", "{\"data\":\"memory allocation error\"}");
+      } else if (strcmp(wifilist, "-1") == 0)
         request->send(503, "application/json",
                       "{\"data\":\"error happened while searching wifi\"}");
       else if (strcmp(wifilist, "0") == 0)
@@ -709,11 +738,29 @@ void MQTT_Subscriber() {
 }
 
 void Check_Internet() {
+  // First check WiFi status - fast and efficient
+  if (WiFi.status() != WL_CONNECTED) {
+    is_internet_available = false;
+    last_internet_check = millis();
+    return;
+  }
+
+  // WiFi connected - try to verify actual internet connectivity
+  // Only do HTTP check if WebSocket is not connected (otherwise we know internet works)
+  if (websocketclient.isConnected()) {
+    is_internet_available = true;
+    last_internet_check = millis();
+    return;
+  }
+
+  // WebSocket disconnected - verify internet with lightweight check
   https.begin(client, "https://emox.oxxa.ir/");
+  https.setTimeout(HTTP_TIMEOUT_MS);
+  https.setReuse(true); // Enable connection reuse
   int http_code = https.GET();
   https.end();
 
-  if (http_code == 404) {
+  if (http_code == 404 || http_code == 200) {
     is_internet_available = true;
     // Only reinitialize WebSocket if not already connected
     if (!websocketclient.isConnected()) {
@@ -847,7 +894,16 @@ void reset_data_test_mode() {
   reset_lastState = reset_currentState;
 }
 
+void cleanup_wifilist() {
+  // Free wifilist memory when no longer needed
+  if (wifilist) {
+    free(wifilist);
+    wifilist = nullptr;
+  }
+}
+
 void save_reset_EEROM() {
+  cleanup_wifilist(); // Free memory before restart
   for (int i = 0; i < EEPROM_SIZE; i++) {
     EEPROM.write(i, 0);
   }
@@ -900,6 +956,8 @@ void signup_key() {
   char signup_url[256];
   snprintf(signup_url, sizeof(signup_url), "%ssignup/", serverName);
   https.begin(client, signup_url);
+  https.setTimeout(HTTP_TIMEOUT_MS);
+  https.setReuse(true); // Enable connection reuse
   https.addHeader("Content-Type", "application/json");
   int httpResponseCode;
 
@@ -1081,6 +1139,7 @@ void loop() {
     }
     if (ConnectToWifi) {
       WiFi.begin(winame, wipass);
+      wifi_connection_start = millis();
       esp_yield();
       ConnectToWifi = false;
       if (signup_status == 201 || signup_status == 400 || signup_status == 403)
@@ -1088,6 +1147,17 @@ void loop() {
       else {
         run_signup = true;
       }
+    }
+    // Check for WiFi connection timeout
+    if (wifi_connection_start > 0 && WiFi.status() != WL_CONNECTED &&
+        (millis() - wifi_connection_start) > WIFI_CONNECTION_TIMEOUT) {
+      // Connection timeout - reset and allow retry
+      WiFi.disconnect();
+      wifi_connection_start = 0;
+      run_signup = false;
+    } else if (wifi_connection_start > 0 && WiFi.status() == WL_CONNECTED) {
+      // Successfully connected - reset timer
+      wifi_connection_start = 0;
     }
     // Only scan when explicitly requested via API
     if (wifi_scan_requested && WiFi.status() != WL_CONNECTED) {

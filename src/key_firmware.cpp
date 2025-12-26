@@ -30,6 +30,17 @@ unsigned long reconnect_mqtt = 0;
 const char *PARAM_MESSAGE = "message";
 const int LONG_PRESS_TIME = 10000;
 const int reset_time = 180000;
+const int EEPROM_SIZE = 512;
+const int BUFFER_LARGE = 512;
+const int BUFFER_MEDIUM = 256;
+const int BUFFER_SMALL = 128;
+const int BUFFER_TINY = 64;
+const int WIFI_RECONNECT_INTERVAL = 60000;
+const int MQTT_RECONNECT_INTERVAL = 10000;
+const int WEBSOCKET_RECONNECT_INTERVAL = 10000;
+const int SIGNUP_RETRY_DELAY = 5000;
+const int NETWORK_SCAN_INTERVAL = 10000;
+const int FIRMWARE_UPDATE_DELAY = 2000;
 bool save_reset = false;
 bool run_mqtt_connection = false;
 bool connecting = false;
@@ -556,12 +567,12 @@ void ap_mode_data_reciver() {
     if (request->url() == "/getdata/") {
       if (!index) {
         // Only process if the payload is reasonable size
-        if (len > 512) {
+        if (len > BUFFER_LARGE) {
           request->send(413, "application/json", "{\"data\":\"payload too large\"}");
           return;
         }
 
-        char data[512];
+        char data[BUFFER_LARGE];
         size_t data_idx = 0;
         // Copy with bounds checking (already present, but now with size validation)
         for (size_t i = 0; i < len && data_idx < sizeof(data) - 1; i++) {
@@ -583,7 +594,6 @@ void ap_mode_data_reciver() {
         wipass[sizeof(wipass) - 1] = '\0';
         strncpy(code, doc["k"] | "", sizeof(code) - 1);
         code[sizeof(code) - 1] = '\0';
-        // Serial.println(code);
         if (strcmp(winame, "null") != 0 && strcmp(wipass, "null") != 0 && strcmp(code, "null") != 0) {
           ConnectToWifi = true;
           char response[64];
@@ -604,15 +614,13 @@ void resetData() {
   // Only allow reset within first 180 seconds after boot
   if (millis() < reset_time) {
     if (reset_lastState == HIGH && reset_currentState == LOW) {
-      // Serial.println("pressed");
       reset_pressedTime = millis();
     }
     if (reset_currentState == LOW) {
       long pressDuration = millis() - reset_pressedTime;
       if (pressDuration > LONG_PRESS_TIME) {
         reset_pressedTime = millis();
-        // Serial.println(pressDuration);
-        for (int i = 0; i < 512; i++) {
+        for (int i = 0; i < EEPROM_SIZE; i++) {
           EEPROM.write(i, 0);
         }
         EEPROM.commit();
@@ -634,8 +642,6 @@ void resetData() {
 void mqttMessageHandler(const char* payload) {
   DeserializationError error = deserializeJson(doc, payload);
   if (error) {
-    // Serial.print("deserializeJson() failed: ");
-    // Serial.println(error.c_str());
     return;
   }
   const char* req = doc["req"] | "null";
@@ -745,7 +751,7 @@ void Check_Internet() {
       is_internet_available = true;
       is_checked_internet_connection = true;
       websocketclient.disconnect();
-      websocketclient.setReconnectInterval(10000);
+      websocketclient.setReconnectInterval(WEBSOCKET_RECONNECT_INTERVAL);
       websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt");
       mqtt.setOptions(10, true, 15000);
       mqtt.begin(websocketclient);
@@ -756,7 +762,7 @@ void Check_Internet() {
 
 void MQTT_Initialize() {
   if (WiFi.status() == WL_CONNECTED) {
-    websocketclient.setReconnectInterval(10000);
+    websocketclient.setReconnectInterval(WEBSOCKET_RECONNECT_INTERVAL);
     websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt");
     mqtt.setOptions(10, true, 15000);
     mqtt.begin(websocketclient);
@@ -775,7 +781,7 @@ void MQTT_LOOP() {
         is_internet_available = false;
       }
       if (WiFi.status() == WL_CONNECTED && !is_internet_available &&
-          (millis() - reconnect_websocket) > 10000) {
+          (millis() - reconnect_websocket) > WEBSOCKET_RECONNECT_INTERVAL) {
         reconnect_websocket = millis();
         Check_Internet();
       }
@@ -783,10 +789,9 @@ void MQTT_LOOP() {
   } else {
     is_checked_internet_connection = false;
     if (!mqtt.isConnected()) {
-      if ((millis() - reconnect_mqtt) > 10000) {
-        // Serial.println("reconnecting mqtt...");
+      if ((millis() - reconnect_mqtt) > MQTT_RECONNECT_INTERVAL) {
         MQTT_Connected = false;
-        mqtt.setTimeout(10000);
+        mqtt.setTimeout(MQTT_RECONNECT_INTERVAL);
         mqtt.connect(client_id, user, pass);
         subscribed = false;
         reconnect_mqtt = millis();
@@ -808,24 +813,20 @@ void MQTT_LOOP() {
 
 void update_started() {
   CurrentRGB = 0;
-  // Serial.println("CALLBACK:  HTTP update process started");
 }
 
 void update_finished() {
-  // Serial.println("CALLBACK:  HTTP update process finished");
   update_os = false;
   updatingFirmwareLED("done");
 }
 
 void update_progress(int cur, int total) {
   int precent = int((cur * 100) / total);
-  // Serial.printf("CALLBACK:  HTTP update process at %d \n", precent);
   updatingFirmwareLED("update");
 }
 
 void update_error(int err) {
   ESPhttpUpdate.getLastErrorString().c_str();
-  // Serial.printf("CALLBACK:  HTTP update fatal error code %d\n", err);
   updatingFirmwareLED("error");
   update_os = false;
 }
@@ -835,7 +836,7 @@ void update_firmware() {
     mqtt.disconnect();
     websocketclient.disconnect();
     while (websocketclient.isConnected() || mqtt.isConnected()) {
-      // Serial.print("Oo");
+      delay(10);
     }
     WiFiClientSecure update_client;
     update_client.setInsecure();
@@ -844,10 +845,9 @@ void update_firmware() {
     ESPhttpUpdate.onProgress(update_progress);
     ESPhttpUpdate.onError(update_error);
     ESPhttpUpdate.rebootOnUpdate(true);
-    char update_full_url[512];
+    char update_full_url[BUFFER_LARGE];
     snprintf(update_full_url, sizeof(update_full_url), "%supdate/%s/", serverName, update_url);
     ESPhttpUpdate.update(update_client, update_full_url);
-    // Serial.println(update_full_url);
   }
 }
 
@@ -862,7 +862,7 @@ void reset_data_test_mode() {
     if (pressDuration > LONG_PRESS_TIME) {
       reset_pressedTime = millis();
       Serial.println(pressDuration);
-      for (int i = 0; i < 512; i++) {
+      for (int i = 0; i < EEPROM_SIZE; i++) {
         EEPROM.write(i, 0);
       }
       EEPROM.commit();
@@ -882,7 +882,7 @@ void reset_data_test_mode() {
 }
 
 void save_reset_EEROM() {
-  for (int i = 0; i < 512; i++) {
+  for (int i = 0; i < EEPROM_SIZE; i++) {
     EEPROM.write(i, 0);
   }
   EEPROM.commit();
@@ -955,7 +955,7 @@ void signup_key() {
   }
   *dst = '\0';
 
-  char post_data[512];
+  char post_data[BUFFER_LARGE];
   snprintf(post_data, sizeof(post_data),
            "{\"chip_id\":\"%u\",\"flash_id\":\"%u\",\"k_type\":\"%s\",\"mac\":\"%s\",\"code\":\"%s\"}",
            ESP.getChipId(), ESP.getFlashChipId(), k_type, wifi_mac, code);
@@ -965,8 +965,6 @@ void signup_key() {
     String payload = https.getString();
     DeserializationError error = deserializeJson(doc, payload);
     if (error) {
-      // Serial.print("deserializeJson() failed: ");
-      // Serial.println(error.c_str());
       return;
     }
     strncpy(topic, doc["t"] | "", sizeof(topic) - 1);
@@ -1037,7 +1035,7 @@ void setup() {
   pinMode(SENSOR_PIN1, INPUT);
   pinMode(SENSOR_PIN2, INPUT);
   pinMode(SENSOR_PIN3, INPUT);
-  EEPROM.begin(512);
+  EEPROM.begin(EEPROM_SIZE);
   if (strcmp(k_type, "s3") == 0)
     reset_pin = SENSOR_PIN2;
   else if (strcmp(k_type, "s2") == 0)
@@ -1068,7 +1066,7 @@ void loop() {
       if (strcmp(lock, "1") == 0)
         strcpy(lock, "0");
 
-      if ((millis() - lastTime) > 60000 ||
+      if ((millis() - lastTime) > WIFI_RECONNECT_INTERVAL ||
           WiFi.getSleepMode() != WIFI_NONE_SLEEP) {
         WiFi.disconnect();
         WiFi.setSleepMode(WIFI_NONE_SLEEP);
@@ -1155,7 +1153,7 @@ void loop() {
   } else if (strcmp(condition, "setup") == 0) {
     rainbow();
     if (WiFi.status() == WL_CONNECTED && run_signup &&
-        (millis() - lastTime) > 5000) {
+        (millis() - lastTime) > SIGNUP_RETRY_DELAY) {
       signup_key();
       lastTime = millis();
     }
@@ -1169,7 +1167,7 @@ void loop() {
         run_signup = true;
       }
     }
-    if ((current_millis - lastTime) > 10000 && WiFi.status() != WL_CONNECTED) {
+    if ((current_millis - lastTime) > NETWORK_SCAN_INTERVAL && WiFi.status() != WL_CONNECTED) {
       lastTime = millis();
       WiFi.scanNetworksAsync(wifiScan);
     }

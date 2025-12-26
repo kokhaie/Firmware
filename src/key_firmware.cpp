@@ -16,7 +16,9 @@ char k_type[8] = "s2";
 unsigned long lastTime = 0;
 unsigned long lastTimePost = 0;
 unsigned long timerDelaypost = 2000;
-unsigned long lastTouchTime = 0;
+unsigned long lastTouchTime1 = 0;
+unsigned long lastTouchTime2 = 0;
+unsigned long lastTouchTime3 = 0;
 const long debounceTime = 150;
 unsigned long reset_pressedTime = 0;
 unsigned long reset_releasedTime = 0;
@@ -543,10 +545,8 @@ void updatingFirmwareLED(const char* state) {
       else
         strip.setPixelColor(i, strip.Color(0, 0, 0));
     }
-    if (CurrentRGB == LED_COUNT)
-      CurrentRGB = 0;
-    else
-      CurrentRGB++;
+    // Cycle through LED indices correctly (0 to LED_COUNT-1)
+    CurrentRGB = (CurrentRGB + 1) % LED_COUNT;
     strip.show();
 
   } else if (strcmp(state, "error") == 0) {
@@ -643,7 +643,8 @@ void ap_mode_data_reciver() {
 
 void resetData() {
   reset_currentState = digitalRead(reset_pin);
-  if ((millis() + reset_last_time) / 2 < reset_time) {
+  // Only allow reset within first 180 seconds after boot
+  if (millis() < reset_time) {
     if (reset_lastState == HIGH && reset_currentState == LOW) {
       // Serial.println("pressed");
       reset_pressedTime = millis();
@@ -668,7 +669,6 @@ void resetData() {
         ESP.restart();
       }
     }
-    reset_last_time = millis();
     reset_lastState = reset_currentState;
   }
 }
@@ -1123,57 +1123,73 @@ void loop() {
     currentState1 = digitalRead(SENSOR_PIN1);
     currentState2 = digitalRead(SENSOR_PIN2);
     currentState3 = digitalRead(SENSOR_PIN3);
+
+    // Touch input 1 with debouncing
     if (lastState1 == HIGH && currentState1 == LOW) {
-      if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
-        is_showing_lock_animation = true;
-      } else if (strcmp(lock, "0") == 0) {
-        if (ledstate1 == LOW) {
-          new_relay1_state = HIGH;
-          ledstate1 = HIGH;
-          updateLEDs();
-        } else {
-          new_relay1_state = LOW;
-          ledstate1 = LOW;
-          updateLEDs();
+      if (current_millis - lastTouchTime1 > debounceTime) {
+        lastTouchTime1 = current_millis;
+        if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
+          is_showing_lock_animation = true;
+        } else if (strcmp(lock, "0") == 0) {
+          if (ledstate1 == LOW) {
+            new_relay1_state = HIGH;
+            ledstate1 = HIGH;
+            updateLEDs();
+          } else {
+            new_relay1_state = LOW;
+            ledstate1 = LOW;
+            updateLEDs();
+          }
+          post = HIGH;
+          lastTimePost = millis();
         }
-        post = HIGH;
-        lastTimePost = millis();
       }
     }
+
+    // Touch input 2 with debouncing
     if (lastState2 == HIGH && currentState2 == LOW) {
-      if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
-        is_showing_lock_animation = true;
-      } else if (strcmp(lock, "0") == 0) {
-        if (ledstate2 == LOW) {
-          new_relay2_state = HIGH;
-          ledstate2 = HIGH;
-          updateLEDs();
-        } else {
-          new_relay2_state = LOW;
-          ledstate2 = LOW;
-          updateLEDs();
+      if (current_millis - lastTouchTime2 > debounceTime) {
+        lastTouchTime2 = current_millis;
+        if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
+          is_showing_lock_animation = true;
+        } else if (strcmp(lock, "0") == 0) {
+          if (ledstate2 == LOW) {
+            new_relay2_state = HIGH;
+            ledstate2 = HIGH;
+            updateLEDs();
+          } else {
+            new_relay2_state = LOW;
+            ledstate2 = LOW;
+            updateLEDs();
+          }
+          post = HIGH;
+          lastTimePost = millis();
         }
-        post = HIGH;
-        lastTimePost = millis();
       }
     }
+
+    // Touch input 3 with debouncing
     if (lastState3 == HIGH && currentState3 == LOW) {
-      if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
-        is_showing_lock_animation = true;
-      } else if (strcmp(lock, "0") == 0) {
-        if (ledstate3 == LOW) {
-          new_relay3_state = HIGH;
-          ledstate3 = HIGH;
-          updateLEDs();
-        } else {
-          new_relay3_state = LOW;
-          ledstate3 = LOW;
-          updateLEDs();
+      if (current_millis - lastTouchTime3 > debounceTime) {
+        lastTouchTime3 = current_millis;
+        if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
+          is_showing_lock_animation = true;
+        } else if (strcmp(lock, "0") == 0) {
+          if (ledstate3 == LOW) {
+            new_relay3_state = HIGH;
+            ledstate3 = HIGH;
+            updateLEDs();
+          } else {
+            new_relay3_state = LOW;
+            ledstate3 = LOW;
+            updateLEDs();
+          }
+          post = HIGH;
+          lastTimePost = millis();
         }
-        post = HIGH;
-        lastTimePost = millis();
       }
     }
+
     lastState1 = currentState1;
     lastState2 = currentState2;
     lastState3 = currentState3;

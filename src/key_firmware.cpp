@@ -162,6 +162,39 @@ void notConnectedToWifiAnimation() {
   strip.show();
   }
 }
+// Helper function to cycle LED colors for test mode
+void cycleLEDTestColor(char* colorVar, int pixelIndex) {
+  if (strcmp(colorVar, "red") == 0) {
+    strcpy(colorVar, "blue");
+    strip.setPixelColor(pixelIndex, strip.Color(0, 0, 255));
+  } else if (strcmp(colorVar, "blue") == 0) {
+    strcpy(colorVar, "green");
+    strip.setPixelColor(pixelIndex, strip.Color(0, 255, 0));
+  } else if (strcmp(colorVar, "green") == 0) {
+    strcpy(colorVar, "red");
+    strip.setPixelColor(pixelIndex, strip.Color(255, 0, 0));
+  }
+  strip.show();
+}
+
+// Helper function to toggle relay and LED state
+void toggleRelayAndLED(uint8_t* ledstate, int* relay_state) {
+  if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
+    is_showing_lock_animation = true;
+  } else if (strcmp(lock, "0") == 0) {
+    if (*ledstate == LOW) {
+      *relay_state = HIGH;
+      *ledstate = HIGH;
+    } else {
+      *relay_state = LOW;
+      *ledstate = LOW;
+    }
+    updateLEDs();
+    post = HIGH;
+    lastTimePost = millis();
+  }
+}
+
 void updateRelays() {
   if (new_relay1_state != -1 || new_relay2_state != -1 ||
       new_relay3_state != -1) {
@@ -220,116 +253,42 @@ void testHandlerFunction() {
   currentState1 = digitalRead(SENSOR_PIN1);
   currentState2 = digitalRead(SENSOR_PIN2);
   currentState3 = digitalRead(SENSOR_PIN3);
+
   if (strcmp(k_type, "s3") == 0) {
-    if ((currentState1 == LOW && lastState1 == HIGH)) {
+    if (currentState1 == LOW && lastState1 == HIGH) {
       new_relay1_state = random(0, 2);
       updateRelays();
-      if (strcmp(k1_led_test_mode_color, "red") == 0) {
-        strcpy(k1_led_test_mode_color, "blue");
-        strip.setPixelColor(0, strip.Color(0, 0, 255));
-        strip.show();
-
-      } else if (strcmp(k1_led_test_mode_color, "blue") == 0) {
-        strcpy(k1_led_test_mode_color, "green");
-        strip.setPixelColor(0, strip.Color(0, 255, 0));
-        strip.show();
-
-      } else if (strcmp(k1_led_test_mode_color, "green") == 0) {
-        strcpy(k1_led_test_mode_color, "red");
-        strip.setPixelColor(0, strip.Color(255, 0, 0));
-        strip.show();
-      }
+      cycleLEDTestColor(k1_led_test_mode_color, 0);
     }
-    if ((currentState2 == LOW && lastState2 == HIGH)) {
+    if (currentState2 == LOW && lastState2 == HIGH) {
       new_relay2_state = random(0, 2);
       updateRelays();
-      if (strcmp(k2_led_test_mode_color, "red") == 0) {
-        strcpy(k2_led_test_mode_color, "blue");
-        strip.setPixelColor(1, strip.Color(0, 0, 255));
-        strip.show();
-      } else if (strcmp(k2_led_test_mode_color, "blue") == 0) {
-        strcpy(k2_led_test_mode_color, "green");
-        strip.setPixelColor(1, strip.Color(0, 255, 0));
-        strip.show();
-      } else if (strcmp(k2_led_test_mode_color, "green") == 0) {
-        strcpy(k2_led_test_mode_color, "red");
-        strip.setPixelColor(1, strip.Color(255, 0, 0));
-        strip.show();
-      }
+      cycleLEDTestColor(k2_led_test_mode_color, 1);
     }
-    if ((currentState3 == LOW && lastState3 == HIGH)) {
+    if (currentState3 == LOW && lastState3 == HIGH) {
       new_relay3_state = random(0, 2);
       updateRelays();
-      if (strcmp(k3_led_test_mode_color, "red") == 0) {
-        strcpy(k3_led_test_mode_color, "blue");
-        strip.setPixelColor(2, strip.Color(0, 0, 255));
-        strip.show();
-      } else if (strcmp(k3_led_test_mode_color, "blue") == 0) {
-        strcpy(k3_led_test_mode_color, "green");
-        strip.setPixelColor(2, strip.Color(0, 255, 0));
-        strip.show();
-      } else if (strcmp(k3_led_test_mode_color, "green") == 0) {
-        strcpy(k3_led_test_mode_color, "red");
-        strip.setPixelColor(2, strip.Color(255, 0, 0));
-        strip.show();
-      }
+      cycleLEDTestColor(k3_led_test_mode_color, 2);
     }
   } else if (strcmp(k_type, "s2") == 0) {
-    if ((currentState1 == LOW && lastState1 == HIGH)) {
+    if (currentState1 == LOW && lastState1 == HIGH) {
       new_relay1_state = random(0, 2);
       updateRelays();
-      if (strcmp(k1_led_test_mode_color, "red") == 0) {
-        strcpy(k1_led_test_mode_color, "blue");
-        strip.setPixelColor(0, strip.Color(0, 0, 255));
-        strip.show();
-
-      } else if (strcmp(k1_led_test_mode_color, "blue") == 0) {
-        strcpy(k1_led_test_mode_color, "green");
-        strip.setPixelColor(0, strip.Color(0, 255, 0));
-        strip.show();
-
-      } else if (strcmp(k1_led_test_mode_color, "green") == 0) {
-        strcpy(k1_led_test_mode_color, "red");
-        strip.setPixelColor(0, strip.Color(255, 0, 0));
-        strip.show();
-      }
+      cycleLEDTestColor(k1_led_test_mode_color, 0);
     }
-    if ((currentState3 == LOW && lastState3 == HIGH)) {
+    if (currentState3 == LOW && lastState3 == HIGH) {
       new_relay3_state = random(0, 2);
       updateRelays();
-      if (strcmp(k3_led_test_mode_color, "red") == 0) {
-        strcpy(k3_led_test_mode_color, "blue");
-        strip.setPixelColor(1, strip.Color(0, 0, 255));
-        strip.show();
-      } else if (strcmp(k3_led_test_mode_color, "blue") == 0) {
-        strcpy(k3_led_test_mode_color, "green");
-        strip.setPixelColor(1, strip.Color(0, 255, 0));
-        strip.show();
-      } else if (strcmp(k3_led_test_mode_color, "green") == 0) {
-        strcpy(k3_led_test_mode_color, "red");
-        strip.setPixelColor(1, strip.Color(255, 0, 0));
-        strip.show();
-      }
+      cycleLEDTestColor(k3_led_test_mode_color, 1);
     }
   } else if (strcmp(k_type, "s1") == 0) {
-    if ((currentState2 == LOW && lastState2 == HIGH)) {
+    if (currentState2 == LOW && lastState2 == HIGH) {
       new_relay2_state = random(0, 2);
       updateRelays();
-      if (strcmp(k2_led_test_mode_color, "red") == 0) {
-        strcpy(k2_led_test_mode_color, "blue");
-        strip.setPixelColor(0, strip.Color(0, 0, 255));
-        strip.show();
-      } else if (strcmp(k2_led_test_mode_color, "blue") == 0) {
-        strcpy(k2_led_test_mode_color, "green");
-        strip.setPixelColor(0, strip.Color(0, 255, 0));
-        strip.show();
-      } else if (strcmp(k2_led_test_mode_color, "green") == 0) {
-        strcpy(k2_led_test_mode_color, "red");
-        strip.setPixelColor(0, strip.Color(255, 0, 0));
-        strip.show();
-      }
+      cycleLEDTestColor(k2_led_test_mode_color, 0);
     }
   }
+
   lastState1 = currentState1;
   lastState2 = currentState2;
   lastState3 = currentState3;
@@ -374,7 +333,7 @@ void colorWipe(const char* color, const char* led_num, const char* k) {
 }
 
 void updateLEDs() {
-  char ledstate_str[2];
+  char ledstate_str[4]; // Large enough for any single digit + null terminator
   switch (LED_COUNT) {
   case 1:
     snprintf(ledstate_str, sizeof(ledstate_str), "%d", ledstate2);
@@ -1084,21 +1043,7 @@ void loop() {
     if (lastState1 == HIGH && currentState1 == LOW) {
       if (current_millis - lastTouchTime1 > debounceTime) {
         lastTouchTime1 = current_millis;
-        if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
-          is_showing_lock_animation = true;
-        } else if (strcmp(lock, "0") == 0) {
-          if (ledstate1 == LOW) {
-            new_relay1_state = HIGH;
-            ledstate1 = HIGH;
-            updateLEDs();
-          } else {
-            new_relay1_state = LOW;
-            ledstate1 = LOW;
-            updateLEDs();
-          }
-          post = HIGH;
-          lastTimePost = millis();
-        }
+        toggleRelayAndLED(&ledstate1, &new_relay1_state);
       }
     }
 
@@ -1106,21 +1051,7 @@ void loop() {
     if (lastState2 == HIGH && currentState2 == LOW) {
       if (current_millis - lastTouchTime2 > debounceTime) {
         lastTouchTime2 = current_millis;
-        if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
-          is_showing_lock_animation = true;
-        } else if (strcmp(lock, "0") == 0) {
-          if (ledstate2 == LOW) {
-            new_relay2_state = HIGH;
-            ledstate2 = HIGH;
-            updateLEDs();
-          } else {
-            new_relay2_state = LOW;
-            ledstate2 = LOW;
-            updateLEDs();
-          }
-          post = HIGH;
-          lastTimePost = millis();
-        }
+        toggleRelayAndLED(&ledstate2, &new_relay2_state);
       }
     }
 
@@ -1128,21 +1059,7 @@ void loop() {
     if (lastState3 == HIGH && currentState3 == LOW) {
       if (current_millis - lastTouchTime3 > debounceTime) {
         lastTouchTime3 = current_millis;
-        if (strcmp(lock, "1") == 0 && !is_showing_lock_animation) {
-          is_showing_lock_animation = true;
-        } else if (strcmp(lock, "0") == 0) {
-          if (ledstate3 == LOW) {
-            new_relay3_state = HIGH;
-            ledstate3 = HIGH;
-            updateLEDs();
-          } else {
-            new_relay3_state = LOW;
-            ledstate3 = LOW;
-            updateLEDs();
-          }
-          post = HIGH;
-          lastTimePost = millis();
-        }
+        toggleRelayAndLED(&ledstate3, &new_relay3_state);
       }
     }
 

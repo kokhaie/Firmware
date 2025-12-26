@@ -25,7 +25,6 @@ unsigned long reset_releasedTime = 0;
 unsigned long reset_last_time = 0;
 unsigned long last_triggered_relay = 0;
 unsigned long relay_trigger_delay = 500;
-unsigned long reconnect_websocket = 0;
 unsigned long reconnect_mqtt = 0;
 const char *PARAM_MESSAGE = "message";
 const int LONG_PRESS_TIME = 10000;
@@ -35,25 +34,26 @@ const int BUFFER_LARGE = 512;
 const int BUFFER_MEDIUM = 256;
 const int BUFFER_SMALL = 128;
 const int BUFFER_TINY = 64;
-const int WIFI_RECONNECT_INTERVAL = 60000;
 const int MQTT_RECONNECT_INTERVAL = 10000;
 const int WEBSOCKET_RECONNECT_INTERVAL = 10000;
 const int SIGNUP_RETRY_DELAY = 5000;
-const int NETWORK_SCAN_INTERVAL = 10000;
 const int FIRMWARE_UPDATE_DELAY = 2000;
 const int WATCHDOG_TIMEOUT_MS = 8000; // 8 second watchdog timeout
 bool save_reset = false;
 bool run_mqtt_connection = false;
 bool connecting = false;
 bool MQTT_Connected = false;
-bool is_checking_internet_connection = false;
-bool is_checked_internet_connection = false;
 bool is_internet_available = false;
 bool subscribed = false;
+unsigned long last_internet_check = 0;
+const int INTERNET_CHECK_INTERVAL = 30000; // Check every 30 seconds when disconnected
+unsigned long test_mode_wifi_start = 0;
+const int TEST_MODE_WIFI_TIMEOUT = 20000; // 20 second timeout for test mode WiFi connection
 bool ConnectToWifi = false;
 bool update_os = false;
 bool run_signup = false;
 bool send_ver = false;
+bool wifi_scan_requested = false;
 uint8_t reset_lastState = LOW;
 uint8_t reset_currentState;
 int signup_status = -1;
@@ -503,16 +503,23 @@ void ap_mode_data_reciver() {
   server.onRequestBody([](AsyncWebServerRequest *request, uint8_t *message,
                           size_t len, size_t index, size_t total) {
     if (request->url() == "/getwifiscan/") {
-      if (WiFi.status() == WL_CONNECTED)
-        WiFi.disconnect();
+      // Trigger scan only when requested
+      if (!wifi_scan_requested) {
+        wifi_scan_requested = true;
+        if (WiFi.status() == WL_CONNECTED)
+          WiFi.disconnect();
+        strcpy(wifilist, "0"); // Reset list
+      }
+
       if (strcmp(wifilist, "-1") == 0)
         request->send(503, "application/json",
                       "{\"data\":\"error happened while searching wifi\"}");
       else if (strcmp(wifilist, "0") == 0)
-        request->send(404, "application/json",
-                      "{\"data\":\"can not connect to wifi\"}");
+        request->send(202, "application/json",
+                      "{\"data\":\"scanning in progress\"}");
       else {
         request->send(200, "application/json", wifilist);
+        wifi_scan_requested = false; // Reset after successful retrieval
       }
     }
     if (request->url() == "/wificonnection/") {
@@ -677,8 +684,7 @@ void mqttMessageHandler(const char* payload) {
 }
 
 void MQTT_Message_Publisher() {
-  if (post == HIGH && websocketclient.isConnected() &&
-      !is_checking_internet_connection && is_internet_available) {
+  if (post == HIGH && websocketclient.isConnected() && is_internet_available) {
     if (mqtt.isConnected()) {
       char msg[128];
       snprintf(msg, sizeof(msg), "{\"k1\":\"%d\",\"k2\":\"%d\",\"k3\":\"%d\"}",
@@ -692,8 +698,7 @@ void MQTT_Message_Publisher() {
 }
 
 void MQTT_Subscriber() {
-  if (websocketclient.isConnected() && !is_checking_internet_connection &&
-      is_internet_available) {
+  if (websocketclient.isConnected() && is_internet_available) {
     if (mqtt.isConnected()) {
       mqtt.subscribe(topic, [](const String &payload, const size_t size) {
         mqttMessageHandler(payload.c_str());
@@ -704,23 +709,23 @@ void MQTT_Subscriber() {
 }
 
 void Check_Internet() {
-  if (!is_checked_internet_connection) {
-    is_checking_internet_connection = true;
-    https.begin(client, "https://emox.oxxa.ir/");
-    int http_code = https.GET();
-    https.end();
-    client.stopAll();
-    if (http_code == 404) {
-      is_internet_available = true;
-      is_checked_internet_connection = true;
-      websocketclient.disconnect();
+  https.begin(client, "https://emox.oxxa.ir/");
+  int http_code = https.GET();
+  https.end();
+
+  if (http_code == 404) {
+    is_internet_available = true;
+    // Only reinitialize WebSocket if not already connected
+    if (!websocketclient.isConnected()) {
       websocketclient.setReconnectInterval(WEBSOCKET_RECONNECT_INTERVAL);
       websocketclient.beginSSL("emox.oxxa.ir", 443, "/mqtt", NULL, "mqtt");
       mqtt.setOptions(10, true, 15000);
       mqtt.begin(websocketclient);
     }
-    is_checking_internet_connection = false;
+  } else {
+    is_internet_available = false;
   }
+  last_internet_check = millis();
 }
 
 void MQTT_Initialize() {
@@ -734,23 +739,19 @@ void MQTT_Initialize() {
 
 void MQTT_LOOP() {
   if (!websocketclient.isConnected()) {
-    if (!is_checking_internet_connection) {
-      if (is_internet_available) {
-        websocketclient.loop();
-        delay(10);
-        subscribed = false;
-      }
-      if (!is_checked_internet_connection) {
-        is_internet_available = false;
-      }
-      if (WiFi.status() == WL_CONNECTED && !is_internet_available &&
-          (millis() - reconnect_websocket) > WEBSOCKET_RECONNECT_INTERVAL) {
-        reconnect_websocket = millis();
-        Check_Internet();
-      }
+    if (is_internet_available) {
+      websocketclient.loop();
+      delay(10);
+      subscribed = false;
+    }
+
+    // Check internet connectivity periodically when WebSocket is disconnected
+    if (WiFi.status() == WL_CONNECTED &&
+        (millis() - last_internet_check) > INTERNET_CHECK_INTERVAL) {
+      Check_Internet();
     }
   } else {
-    is_checked_internet_connection = false;
+    // WebSocket connected - handle MQTT
     if (!mqtt.isConnected()) {
       if ((millis() - reconnect_mqtt) > MQTT_RECONNECT_INTERVAL) {
         MQTT_Connected = false;
@@ -890,20 +891,12 @@ void getter() {
 
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifi_ssid_test_mode, wifi_password_test_mode);
-    while (WiFi.status() != WL_CONNECTED) {
-      ESP.wdtFeed(); // Feed watchdog during blocking wait
-      delay(100);
-    }
-    delay(30);
-    strip.setPixelColor(0, strip.Color(255, 0, 0));
-    strip.setPixelColor(1, strip.Color(255, 0, 0));
-    strip.setPixelColor(2, strip.Color(255, 0, 0));
-    strip.show();
+    test_mode_wifi_start = millis();
+    // Connection will be checked in loop() - non-blocking
   }
 }
 
 void signup_key() {
-  client.setInsecure();
   char signup_url[256];
   snprintf(signup_url, sizeof(signup_url), "%ssignup/", serverName);
   https.begin(client, signup_url);
@@ -955,6 +948,7 @@ void signup_key() {
 void setup() {
   WiFi.persistent(false);
   WiFi.setAutoReconnect(true);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
   strip.begin(); // Initialize the NeoPixel strip
   strip.show();  // Ensure all LEDs are turned off
   strip.setBrightness(50);
@@ -1043,14 +1037,7 @@ void loop() {
       if (strcmp(lock, "1") == 0)
         strcpy(lock, "0");
 
-      if ((millis() - lastTime) > WIFI_RECONNECT_INTERVAL ||
-          WiFi.getSleepMode() != WIFI_NONE_SLEEP) {
-        WiFi.disconnect();
-        WiFi.setSleepMode(WIFI_NONE_SLEEP);
-        WiFi.setAutoReconnect(true);
-        WiFi.begin(winame, wipass);
-        lastTime = millis();
-      }
+      // WiFi auto-reconnect and sleep mode already configured in setup()
     }
 
     currentState1 = digitalRead(SENSOR_PIN1);
@@ -1102,13 +1089,27 @@ void loop() {
         run_signup = true;
       }
     }
-    if ((current_millis - lastTime) > NETWORK_SCAN_INTERVAL && WiFi.status() != WL_CONNECTED) {
-      lastTime = millis();
+    // Only scan when explicitly requested via API
+    if (wifi_scan_requested && WiFi.status() != WL_CONNECTED) {
       WiFi.scanNetworksAsync(wifiScan);
     }
     if (save_reset)
       save_reset_EEROM();
   } else {
+    // Test mode - handle WiFi connection non-blocking
+    if (WiFi.status() == WL_CONNECTED) {
+      // Connected - show red LEDs
+      strip.setPixelColor(0, strip.Color(255, 0, 0));
+      strip.setPixelColor(1, strip.Color(255, 0, 0));
+      strip.setPixelColor(2, strip.Color(255, 0, 0));
+      strip.show();
+    } else if (test_mode_wifi_start > 0 &&
+               (millis() - test_mode_wifi_start) > TEST_MODE_WIFI_TIMEOUT) {
+      // Timeout reached - retry connection
+      WiFi.begin(wifi_ssid_test_mode, wifi_password_test_mode);
+      test_mode_wifi_start = millis();
+    }
+
     testHandlerFunction();
     reset_data_test_mode();
   }

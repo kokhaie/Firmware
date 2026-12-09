@@ -89,10 +89,20 @@ String condition;
 String winame;
 String code;
 String wipass;
+#ifndef DEFAULT_AP_PASSWORD
+#define DEFAULT_AP_PASSWORD "change-me-ap-pass"
+#endif
+#ifndef TEST_WIFI_SSID
+#define TEST_WIFI_SSID "TEST_WIFI_SSID"
+#endif
+#ifndef TEST_WIFI_PASSWORD
+#define TEST_WIFI_PASSWORD "TEST_WIFI_PASSWORD"
+#endif
+
 String ap_ssid = "OxxaProduct";
-String ap_password = "123456789";
-String wifi_ssid_test_mode = "Lacasa";
-String wifi_password_test_mode = "388677600";
+String ap_password = DEFAULT_AP_PASSWORD;
+String wifi_ssid_test_mode = TEST_WIFI_SSID;
+String wifi_password_test_mode = TEST_WIFI_PASSWORD;
 String update_url = "";
 String k1_led_test_mode_color = "red";
 String k2_led_test_mode_color = "red";
